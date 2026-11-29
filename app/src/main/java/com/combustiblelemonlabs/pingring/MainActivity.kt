@@ -40,11 +40,17 @@ import com.combustiblelemonlabs.pingring.data.session.Event
 import com.combustiblelemonlabs.pingring.data.session.SessionState
 
 class MainActivity : AppCompatActivity() {
+    private var crashHandlerInstalled = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
-            Log.e("PingRingCrash", "Unhandled exception on thread ${thread.name}", throwable)
-            Thread.getDefaultUncaughtExceptionHandler()?.uncaughtException(thread, throwable)
+        if (!crashHandlerInstalled) {
+            crashHandlerInstalled = true
+            val original = Thread.getDefaultUncaughtExceptionHandler()
+            Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+                Log.e("PingRingCrash", "Unhandled exception on thread ${thread.name}", throwable)
+                original?.uncaughtException(thread, throwable)
+            }
         }
         enableEdgeToEdge()
         setContent {
