@@ -125,7 +125,7 @@ internal class TransportEvents(private val tag: String) : PayloadSink {
     val receivedChatReceipt: SharedFlow<ChatReceiptPayloadDto> = _receivedChatReceipt.asSharedFlow()
 
     private val _connectionEstablished = MutableSharedFlow<String>(
-        replay = 1,
+        replay = 0,
         extraBufferCapacity = 4,
         onBufferOverflow = BufferOverflow.DROP_OLDEST
     )

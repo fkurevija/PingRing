@@ -172,16 +172,25 @@ class TransportEventsTest {
     }
 
     @Test
-    fun aConnectionIsReplayedToASubscriberThatArrivesLate() = runTest {
+    fun aLateSubscriberDoesNotHearThePreviousConnection() = runTest {
         val events = TransportEvents("test")
 
-        // The one flow with replay = 1. DiscoveryRepository builds the transport
-        // and may subscribe a moment after a peer has already connected, and a
-        // member that silently never reaches the radar is exactly the failure the
-        // replay exists to prevent.
+        // replay = 0: a peer that connected before the subscriber started must
+        // not be injected into the new ring. It has to reconnect on the current
+        // event instead.
         events.onPeerConnected("peer-b")
 
-        assertEquals("peer-b", events.connectionEstablished.first())
+        assertNull(runCatching { withTimeout(500) { events.connectionEstablished.first() } }.getOrNull())
+    }
+
+    @Test
+    fun aConnectionSentAfterTheSubscriberArrivesIsStillDelivered() = runTest {
+        val events = TransportEvents("test")
+        val received = nextEmission(events.connectionEstablished)
+
+        events.onPeerConnected("peer-b")
+
+        assertEquals("peer-b", received.await())
     }
 
     @Test
