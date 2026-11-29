@@ -23,6 +23,8 @@ The floor is **scoped, and the scope is the interesting part.** The gate reads u
 
 What remains in scope is the code a JVM test genuinely can reach — the pure decision objects, which is where untested logic actually hides. The exclusions are listed explicitly in `coverageGateExclusions` and **rot visibly**: a new framework-bound class fails the gate until somebody names it there with a reason. That friction is deliberate, because guessing at reachability is what lets an untested policy class slip through disguised as plumbing.
 
+CI runs `./gradlew test jacocoVerify lintDebug` on every master push, so both gates are blocking. Android lint's 33 pre-existing errors are recorded in `app/lint-baseline.xml`; any **new** lint issue fails CI. Regenerate the baseline only when intentionally accepting existing findings, with `./gradlew updateLintBaseline`.
+
 Platform probes (`RangingSourceProbe`, `BleRangeProbe`, `RadarAccessibilityProbe`) are separated into dedicated probe objects beside their respective policy classes (`RangingSourcePolicy`, `BleRangePolicy`, `RadarAccessibilityPolicy`), keeping the decision policies pure and fully testable on a JVM without hardware dependencies. See the [Roadmap](roadmap.md).
 
 ```bash

@@ -27,4 +27,41 @@ class MultiPathMitigationPolicyTest {
         )
         assertTrue(corrupted)
     }
+
+
+    @Test
+    fun largeAngleJumpWithModerateDistanceIsFlagged() {
+        assertTrue(
+            MultiPathMitigationPolicy.isMultiPathCorrupted(
+                currentDistanceMeters = 6.5f,
+                historicalAverageMeters = 3.0f,
+                rssiDbm = -75,
+                angleDegreesDelta = 60f,
+            )
+        )
+    }
+
+    @Test
+    fun largeDistanceJumpWithoutCorroboratingSignalIsAccepted() {
+        assertFalse(
+            MultiPathMitigationPolicy.isMultiPathCorrupted(
+                currentDistanceMeters = 8.5f,
+                historicalAverageMeters = 3.0f,
+                rssiDbm = -75,
+                angleDegreesDelta = 10f,
+            )
+        )
+    }
+
+    @Test
+    fun jumpAtThresholdIsAccepted() {
+        assertFalse(
+            MultiPathMitigationPolicy.isMultiPathCorrupted(
+                currentDistanceMeters = 5.5f,
+                historicalAverageMeters = 3.0f,
+                rssiDbm = -55,
+                angleDegreesDelta = 60f,
+            )
+        )
+    }
 }
