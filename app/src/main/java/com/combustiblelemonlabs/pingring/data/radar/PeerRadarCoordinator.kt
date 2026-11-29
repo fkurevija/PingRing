@@ -110,7 +110,7 @@ internal class PeerRadarCoordinator(
     fun containsPeer(peerId: String): Boolean = peerId in _peerUpdates.value
     fun isDeparted(peerId: String): Boolean = peerId in _departedPeerIds
     fun connectedPeerIds(): Set<String> = _connectedPeerIds.toSet()
-    fun addConnectedPeerId(peerId: String) { _connectedPeerIds.add(peerId) }
+    fun addConnectedPeerId(peerId: String) { _connectedPeerIds.add(peerId); _departedPeerIds.remove(peerId) }
     fun removeConnectedPeerId(peerId: String) { _connectedPeerIds.remove(peerId) }
     fun markPeerDeparted(peerId: String) {
         _departedPeerIds.add(peerId)
@@ -127,6 +127,7 @@ internal class PeerRadarCoordinator(
         additionalRangingSequences.clear()
         _connectedPeerIds.clear()
         _departedPeerIds.clear()
+        rssiFilters.clear()
         bleSignalWarningTracker.clear()
         directionCoordinator.clearLastKnownDirections()
     }
@@ -175,6 +176,9 @@ internal class PeerRadarCoordinator(
     }
     fun updatePeerFromBleAdvertisement(decoded: BleIdentityAdvertisement.Decoded, rssi: Int) {
         val peerId = decoded.peerId
+        // A peer seen again in an advertisement is back in this event: clear
+        // any stale departed marker from a previous leave/drop.
+        _departedPeerIds.remove(peerId)
         val proximity = if (rssi >= -70) "Hot" else "Cold"
 
         // Find or create existing update

@@ -60,6 +60,10 @@ internal class UwbRangingCoordinator(
     val retainedPeerIds: Set<String>
         get() = retainedPeerTimestamps.keys.toSet()
 
+    /** Test-only: cancels and removes any active UWB job for a peer being forgotten. */
+    fun cancelRangingJobForTest(peerId: String): Boolean = activeRangingJobs.remove(peerId)?.also { it.cancel() } != null
+    val activeRangingJobCount: Int get() = activeRangingJobs.size
+
     fun hasUwbMeasurement(peerId: String): Boolean = peerId in uwbRangedPeers
 
     fun markUwbMeasurement(peerId: String) {
@@ -75,6 +79,7 @@ internal class UwbRangingCoordinator(
 
     fun forgetPeerAddress(peerId: String) {
         peerUwbAddresses.remove(peerId)
+        activeRangingJobs.remove(peerId)?.cancel()
     }
 
     fun retainPeer(peerId: String, timestampMillis: Long) {
@@ -93,6 +98,7 @@ internal class UwbRangingCoordinator(
         lastUwbMeasurementAt.remove(peerId)
         retainedPeerTimestamps.remove(peerId)
         peerUwbAddresses.remove(peerId)
+        activeRangingJobs.remove(peerId)?.cancel()
     }
 
     fun start() {
