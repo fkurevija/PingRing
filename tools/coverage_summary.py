@@ -55,10 +55,13 @@ def main():
         short = package.get("name", "").replace("com/combustiblelemonlabs/pingring/", "")
         for klass in package.findall("class"):
             name = klass.get("name", "")
-            # "$" marks a lambda, an inner or an anonymous class the compiler
-            # synthesised. They are never meaningful coverage targets on their own;
-            # they follow whatever code encloses them.
-            if "$" in name:
+            # Only compiler-generated holders are excluded. A bare "$" also
+            # hides real nested policy/data classes, which are valid targets.
+            generated_markers = (
+                "$lambda", "$Companion", "$$Lambda", "$inlined",
+                "$DefaultImpls", "$JsonAdapter",
+            )
+            if any(marker in name for marker in generated_markers):
                 continue
             covered, lines = counters(klass)
             if lines == 0:

@@ -30,6 +30,11 @@ val releaseKeystore: java.io.File? = releaseKeystorePath?.let(::file)?.takeIf {
 }
 
 android {
+    lint {
+        // Known pre-existing errors are baselined so CI lint is a blocking gate
+        // for new ones. Regenerate with ./gradlew updateLintBaseline when fixed.
+        baseline = file("lint-baseline.xml")
+    }
     namespace = "com.combustiblelemonlabs.pingring"
     compileSdk {
         version = release(37)
@@ -189,7 +194,12 @@ val jacocoExclusions = listOf(
     // Scala's inner-class convention, not Kotlin's. Kotlin emits a single `$`.
     // The pattern was doing nothing at all while every generated lambda in the
     // project was being reported as an uncovered class.
-    "**/*$*",
+    "**/*\$lambda*",
+    "**/*\$Companion*",
+    "**/*\$\$Lambda*",
+    "**/*\$inlined*",
+    "**/*\$DefaultImpls*",
+    "**/*\$JsonAdapter*",
     "**/*JsonAdapter*",
     // Compose compiler emits stability/skip/parameter bookkeeping for every
     // @Composable; it is driven by the Compose runtime, not by the app, and is
@@ -310,30 +320,68 @@ val coverageGateExclusions = jacocoExclusions + listOf(
     "**/ui/navigation/**",
     // Framework-bound plumbing: each needs a live Android framework object that
     // does not exist off-device. Reach for instrumented tests, not a JVM mock.
-    "**/data/DiscoveryRepository*",
-    "**/data/NearbyConnectionsManager*",
-    "**/data/LanDebugConnectionsManager*",
-    "**/data/WifiAwareRangingManager*",
-    "**/data/GnssRangingManager*",
-    "**/data/ChatNotifier*",
-    "**/data/AppearanceSettingsRepository*",
-    "**/data/DeviceOrientationTracker*",
-    "**/data/ForegroundPresenceTracker*",
-    "**/data/QrImageAnalyzer*",
-    "**/data/DiagnosticsProbe*",
-    "**/data/DeviceEnvironment*",
-    "**/data/PingRingRuntime*",
-    "**/data/PingRingService*",
+    "**/data/**/DiscoveryRepository*",
+    "**/data/**/NearbyConnectionsManager*",
+    "**/data/**/LanDebugConnectionsManager*",
+    "**/data/**/WifiAwareRangingManager*",
+    "**/data/**/GnssRangingManager*",
+    "**/data/**/ChatNotifier*",
+    "**/data/**/AppearanceSettingsRepository*",
+    "**/data/**/DeviceOrientationTracker*",
+    "**/data/**/ForegroundPresenceTracker*",
+    "**/data/**/QrImageAnalyzer*",
+    "**/data/**/DiagnosticsProbe*",
+    "**/data/**/DeviceEnvironment*",
+    "**/data/**/PingRingRuntime*",
+    "**/data/**/PingRingService*",
     "**/MainActivity*",
     "**/DeviceEnvironment*",
-    "**/data/RangingSourceProbe*",
-    "**/data/BleRangeProbe*",
-    "**/data/RadarAccessibilityProbe*",
+    "**/data/**/RangingSourceProbe*",
+    "**/data/**/BleRangeProbe*",
+    "**/data/**/RadarAccessibilityProbe*",
     // Type declarations with no executable logic to cover. JaCoCo counts the
     // constructor or the abstract members as uncovered lines, which reads as 0%
     // for a class that has no behaviour at all.
-    "**/data/NearbyTransport*",
-    "**/data/LastKnownPeerDirection*",
+    "**/data/**/NearbyTransport*",
+    "**/data/**/LastKnownPeerDirection*",
+    // Framework-bound transports and coordinators need live Android objects.
+    "**/data/transport/**",
+    "**/data/discovery/**",
+    "**/data/LanDebug*",
+    "**/data/ble/BleAdvertisingCoordinator*",
+    "**/data/ble/BleIdentityScanner*",
+    "**/data/chat/**",
+    "**/data/nfc/**",
+    "**/data/radar/PeerDirectionCoordinator*",
+    "**/data/radar/PeerRadarCoordinator*",
+    "**/data/ranging/UwbRangingCoordinator*",
+    "**/data/settings/BeaconSettingsRepository*",
+    "**/data/settings/AppearanceSettingsKeysKt*",
+)
+
+// JaCoCo's rule `excludes` matches fully-qualified class names, not file paths.
+// Keep this list in sync with coverageGateExclusions above.
+val coverageGateClassExcludes = listOf(
+    "com.combustiblelemonlabs.pingring.ui.*",
+    "com.combustiblelemonlabs.pingring.data.transport.*",
+    "com.combustiblelemonlabs.pingring.data.discovery.*",
+    "com.combustiblelemonlabs.pingring.data.LanDebug*",
+    "com.combustiblelemonlabs.pingring.data.ranging.DeviceOrientationTracker*",
+    "com.combustiblelemonlabs.pingring.data.DiscoveryRepository*",
+    "com.combustiblelemonlabs.pingring.data.NearbyConnectionsManager*",
+    "com.combustiblelemonlabs.pingring.MainActivity*",
+    "com.combustiblelemonlabs.pingring.data.ble.BleAdvertisingCoordinator*",
+    "com.combustiblelemonlabs.pingring.data.ble.BleIdentityScanner*",
+    "com.combustiblelemonlabs.pingring.data.chat.*",
+    "com.combustiblelemonlabs.pingring.data.nfc.*",
+    "com.combustiblelemonlabs.pingring.data.radar.PeerDirectionCoordinator*",
+    "com.combustiblelemonlabs.pingring.data.radar.PeerRadarCoordinator*",
+    "com.combustiblelemonlabs.pingring.data.ranging.UwbRangingCoordinator*",
+    "com.combustiblelemonlabs.pingring.data.ranging.WifiRttCorrelation.RangeablePeer*",
+    // Uses Android ScanSettings/AdvertiseSettings builders: framework-bound.
+    "com.combustiblelemonlabs.pingring.data.ranging.BleRangePolicy*",
+    "com.combustiblelemonlabs.pingring.data.settings.BeaconSettingsRepository*",
+    "com.combustiblelemonlabs.pingring.data.settings.AppearanceSettingsKeysKt*",
 )
 
 if (jacocoCoverageGateEnabled) {
@@ -356,7 +404,7 @@ if (jacocoCoverageGateEnabled) {
                 // Applied per class element, so each class is judged on its own
                 // rather than the bundle as a whole.
                 element = "CLASS"
-                excludes = coverageGateExclusions
+                excludes = coverageGateClassExcludes
             }
         }
     }
