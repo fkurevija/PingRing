@@ -27,6 +27,17 @@ Location permission is required because the radios doing the ranging are proximi
 
 ---
 
+## 📸 Screenshots
+
+<p align="center">
+  <img src="docs/screenshots/home.png" alt="PingRing home screen" width="280" />
+  <img src="docs/screenshots/radar-chat.png" alt="PingRing radar and chat" width="280" />
+</p>
+
+*Home screen and in-ring radar/chat view (captured on an Android emulator).*
+
+---
+
 ## 📑 Documentation
 
 | Document | What's in it |
