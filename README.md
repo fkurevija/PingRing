@@ -45,12 +45,22 @@ Every document links back here at the top and bottom.
 ## ✨ Key Features
 
 ### 📡 Mesh & Connectivity
+
+<p align="center">
+  <img src="docs/screenshots/host-setup.png" alt="Hosting screen - QR code, 6-character code, tap-to-pair and settings" width="260" />
+</p>
+*Hosting screen - QR code, 6-character code, tap-to-pair and settings*
 - **One-tap hosting**, no server registration. Joining is by the host's **QR code** or their **6-character code** — a ring is never advertised as findable, so nothing appears in a list on a phone that wasn't told about it.
 - **Host admission control**: **Prevent New Users From Joining** closes the ring to arrivals. A guest joining by code is put to the host for approval; a guest who scanned the host's own QR code is admitted directly, because the host chose to show it.
 - **Bounded capacity**: max **8 participants** (1 Host + 7 Guests), enforced by the Host.
 - **Multiple ranging sources**: fresh UWB supplies distance and bearing; compatible Wi-Fi Aware phones can supply phone-to-phone RTT distance without access points. Members always share GPS coordinates, rounded to about 10 m and published every ten seconds, and display a distance estimate with uncertainty. RTT and GPS do not infer direction. Signed, live-key-gated BLE RSSI remains the local proximity fallback on capable controllers. Hardware compatibility and delivery still require [verification](docs/roadmap.md#unverified).
 
 ### 👤 Identity & Join
+
+<p align="center">
+  <img src="docs/screenshots/join-ring.png" alt="Joining by code or host QR, with NFC tap-to-pair where supported" width="260" />
+</p>
+*Joining by code or host QR, with NFC tap-to-pair where supported*
 
 <p align="center">
   <img src="docs/screenshots/home.png" alt="PingRing home screen - create or join a ring" width="260" />
@@ -76,6 +86,16 @@ Every document links back here at the top and bottom.
 - **UWB readings cross-checked against BLE.** In a crowd, UWB's dominant error is not noise but *obstruction* — a body between two phones makes the distance read long, often by metres. BLE degrades under that same body, so it is an independent measurement of the same geometry, and the radar reports **Cross-checked**, **Someone may be in the way**, or **Distance estimate only** when there is only one source.
 - **Connection recovery and last-known direction**: guests can configure a delayed prompt after losing host contact; a genuine UWB bearing can remain visible as a timestamped, frozen last-known direction.
 - **Device-aware permissions** — unsupported hardware is explained, never asked for.
+
+### ⚙️ Settings & Localization
+- **Theme and language**: system-default theme and interface language, with an app-specific language picker on Android 13+.
+- **Notifications** (chat push, sound, vibration), **connection** (nearby verification, recovery prompt, join timeout), **accessibility** (screen-reader features), and **developer options** (LAN debug transport) are all configurable in-app.
+
+
+<p align="center">
+  <img src="docs/screenshots/app-settings.png" alt="App settings - theme, language, notifications, connection, accessibility" width="260" />
+</p>
+*App settings - theme, language, notifications, connection, accessibility*
 
 Full detail, and the reasoning behind each of these: **[Features](docs/features.md)**.
 
