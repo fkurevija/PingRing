@@ -92,7 +92,7 @@ Full detail, and the reasoning behind each of these: **[Features](docs/features.
 **Prerequisites**: Android Studio (Ladybug+), JDK 17, Android SDK 37, and a physical device on **Android 10 (API 29)+**.
 
 ```bash
-git clone https://github.com/combustiblelemonlabs/PingRing.git
+git clone https://github.com/fkurevija/PingRing.git
 cd PingRing
 
 ./gradlew testDebugUnitTest   # unit tests
