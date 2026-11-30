@@ -30,6 +30,11 @@ How to use PingRing as it exists today — what each screen does and which switc
 
 ## Hosting a PingRing
 
+<p align="center">
+  <img src="screenshots/home.png" alt="Home screen - tap Create a PingRing to host" width="260" />
+</p>
+*Home screen - tap Create a PingRing to host*
+
 1. Tap **Create a PingRing** on the home screen.
 2. Enter a **Username**. It is saved on the device and pre-filled next time. Names must be unique within a session — a collision is refused with an alert.
 3. Share the **QR code** or use **NFC tap-to-pair** when both phones support NFC and the host supports card emulation; each carries the 256-bit invitation secret. For NFC, keep this invitation screen open and unlocked while the guest starts NFC join and taps the phones together. The 6-character **PingRing Code** (`e.g. AB12CD`) is a public event locator, not a secret. **Long-press the code to copy it** — reading six characters aloud is exactly how one of them gets misheard, and copying beats transcribing. Screen readers get the same thing as a **Copy PingRing Code** action.
@@ -71,6 +76,11 @@ Once the host has approved you when required, you land on the radar. The host ke
 ---
 
 ## The Radar
+
+<p align="center">
+  <img src="screenshots/radar-chat.png" alt="Radar with Members drawer and chat transcript" width="260" />
+</p>
+*Radar with Members drawer and chat transcript*
 
 The radar draws **one person at a time** — the member you are *tracking* — which is what keeps a full 8-member ring readable on a phone screen.
 

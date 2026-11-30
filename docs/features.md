@@ -40,6 +40,11 @@ For step-by-step instructions on using any of this, see the [User Guide](user-gu
 - **Configurable notifications**: toggle chat push, sound and vibration device-wide in **App Settings → Notifications**, and chat push per-PingRing in **PingRing Settings**. Notifications are suppressed while you are already watching the radar with the screen on and unlocked; the device can still vibrate or sound.
 
 ## 🧭 Radar, Theming & Hardware Adaptation
+
+<p align="center">
+  <img src="screenshots/radar-chat.png" alt="Directional radar with chat - one tracked member at a time" width="260" />
+</p>
+*Directional radar with chat - one tracked member at a time*
 - **Sensor-fusion tracking**: rotation-vector, magnetometer and accelerometer orient peer vectors into world space while a non-blocking UWB session supplies sub-metre distance, azimuth and elevation for the focused member.
 - **UWB cross-checked against BLE, and marked when obstructed.** UWB's dominant error in a crowd is not noise but **obstruction**: a body between two phones blocks the direct first path, the round trip is measured off a reflection, and the distance reads *too long* — often by metres, always in the same direction. BLE signal strength degrades under that same body, and it is an independent measurement of the same geometry, which is what makes it a usable check. So the RSSI estimate is now kept alive while ranging (it used to be discarded the moment a UWB fix arrived, making the two mutually exclusive) and the radar reports **Cross-checked**, **Someone may be in the way**, or **Distance estimate only** when there is only one source. This costs nothing extra — the BLE adverts are already arriving for discovery — and it matters most at exactly the kind of event the app is for.
 - **Proximity haptics** under 2 m; **stale peers normally expire** from the radar after 15 s, while the focused peer may remain during its retained UWB window. RSSI distances are based on a separate time-aware Kalman filter per peer in dBm before distance conversion. Process uncertainty scales with time between reports, and filter state expires after 500 ms without a valid report. Filtering does not eliminate multipath, body obstruction, or calibration bias; see [RSSI accuracy verification](verification-guide.md#v20---rssi-kalman-filter-evaluation).

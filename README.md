@@ -62,6 +62,11 @@ Every document links back here at the top and bottom.
 - **Multiple ranging sources**: fresh UWB supplies distance and bearing; compatible Wi-Fi Aware phones can supply phone-to-phone RTT distance without access points. Members always share GPS coordinates, rounded to about 10 m and published every ten seconds, and display a distance estimate with uncertainty. RTT and GPS do not infer direction. Signed, live-key-gated BLE RSSI remains the local proximity fallback on capable controllers. Hardware compatibility and delivery still require [verification](docs/roadmap.md#unverified).
 
 ### 👤 Identity & Join
+
+<p align="center">
+  <img src="docs/screenshots/home.png" alt="PingRing home screen - create or join a ring" width="260" />
+</p>
+*PingRing home screen - create or join a ring*
 - **Custom usernames**, saved locally and unique within a session.
 - **Join via QR, NFC tap-to-pair,** or a **6-character PingRing Code** (`e.g. AB12CD`), with the same validated invitation-secret handshake for QR and NFC. NFC requires host card-emulation support and NFC enabled on both phones; QR and code joining remain available as fallbacks. A code-only join is additionally held for the host to allow or deny.
 - **Per-member BLE identity**: V5 advertisements use ephemeral per-event signing keys registered over the SAS-confirmed Nearby connection; the radar rejects unregistered or invalid signatures.
@@ -73,6 +78,11 @@ Every document links back here at the top and bottom.
 - **12 chat bubble colours** — red, orange, amber, yellow, lime, green, teal, cyan, blue, indigo, violet and pink — drawn at random when you enter a PingRing and changeable afterwards from **Chat Settings** on the radar. Each colour belongs to one member at a time, and switching hands your old one back.
 
 ### 🧭 Radar
+
+<p align="center">
+  <img src="docs/screenshots/radar-chat.png" alt="PingRing radar with member list and chat" width="260" />
+</p>
+*PingRing radar with member list and chat*
 - **Sensor-fusion tracking** with a directional needle, proximity haptics under 2 m, and a member filter that is always available and always the local user's own choice. Guests default to the host and the host to the earliest joiner; one tap overrides either.
 - **UWB readings cross-checked against BLE.** In a crowd, UWB's dominant error is not noise but *obstruction* — a body between two phones makes the distance read long, often by metres. BLE degrades under that same body, so it is an independent measurement of the same geometry, and the radar reports **Cross-checked**, **Someone may be in the way**, or **Distance estimate only** when there is only one source.
 - **Connection recovery and last-known direction**: guests can configure a delayed prompt after losing host contact; a genuine UWB bearing can remain visible as a timestamped, frozen last-known direction.
