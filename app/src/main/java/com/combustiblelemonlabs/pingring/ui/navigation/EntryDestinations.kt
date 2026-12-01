@@ -4,10 +4,10 @@ import android.util.Log
 import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation3.runtime.NavBackStack
@@ -16,6 +16,7 @@ import com.combustiblelemonlabs.pingring.R
 import com.combustiblelemonlabs.pingring.data.DiscoveryRepository
 import com.combustiblelemonlabs.pingring.data.session.Event
 import com.combustiblelemonlabs.pingring.data.session.InviteSecret
+import com.combustiblelemonlabs.pingring.data.session.JoinProgress
 import com.combustiblelemonlabs.pingring.data.session.SessionManager
 import com.combustiblelemonlabs.pingring.data.session.SessionState
 import com.combustiblelemonlabs.pingring.data.PendingJoinRequest
@@ -23,9 +24,7 @@ import com.combustiblelemonlabs.pingring.data.settings.AppearanceSettingsReposit
 import com.combustiblelemonlabs.pingring.ui.screens.HomeScreen
 import com.combustiblelemonlabs.pingring.ui.screens.HostSetupScreen
 import com.combustiblelemonlabs.pingring.ui.screens.PingRingJoinScreen
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.launch
 import java.util.UUID
 
 @Composable
@@ -131,15 +130,41 @@ internal fun JoinDestination(
     joinWaitTimeoutMillis: Long,
 ) {
     val context = LocalContext.current
+    // Saved so rotation does not silently drop the "connecting" indicator; the
+    // coroutine itself is owned by SessionManager, so it survives that rotation.
     var isConnecting by remember { mutableStateOf(false) }
-    val coroutineScope = rememberCoroutineScope()
-    var joinJob by remember { mutableStateOf<Job?>(null) }
+    val joinProgress by sessionManager.joinProgress.collectAsState()
 
     fun cancelJoin() {
-        joinJob?.cancel()
-        joinJob = null
+        sessionManager.cancelJoinWait()
         sessionManager.leaveEvent()
         isConnecting = false
+    }
+
+    LaunchedEffect(joinProgress?.eventId, joinProgress?.status) {
+        val progress = joinProgress
+        if (progress == null) {
+            // A saved "connecting" flag with no process-scoped job is stale.
+            if (isConnecting) isConnecting = false
+            return@LaunchedEffect
+        }
+        when (progress.status) {
+            JoinProgress.Status.CONNECTING -> isConnecting = true
+            JoinProgress.Status.CONNECTED -> {
+                isConnecting = false
+                sessionManager.acknowledgeJoinResult()
+                backStack.resetTo(RadarKey(progress.eventId))
+            }
+            JoinProgress.Status.FAILED -> {
+                isConnecting = false
+                sessionManager.acknowledgeJoinResult()
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.join_failed),
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -170,28 +195,11 @@ internal fun JoinDestination(
                 sessionManager.setUserName(username)
                 val event = Event.create(id = eventCode, inviteSecret = inviteSecret)
                 if (sessionManager.joinEvent(event)) {
-                    joinJob = coroutineScope.launch {
-                        val joinWaitMillis = joinWaitTimeoutMillis
-                        Log.i(
-                            "PingRingJoin",
-                            "Joining $eventCode, giving up after ${joinWaitMillis}ms",
-                        )
-                        val connected = sessionManager.awaitConnectedPeer(joinWaitMillis)
-
-                        if (connected) {
-                            isConnecting = false
-                            backStack.resetTo(RadarKey(eventCode))
-                        } else {
-                            Log.w("PingRingJoin", "Join timeout or failure for event $eventCode: host not found or unavailable.")
-                            sessionManager.leaveEvent()
-                            Toast.makeText(
-                                context,
-                                context.getString(R.string.join_failed),
-                                Toast.LENGTH_LONG
-                            ).show()
-                            isConnecting = false
-                        }
-                    }
+                    Log.i(
+                        "PingRingJoin",
+                        "Joining $eventCode, giving up after ${joinWaitTimeoutMillis}ms",
+                    )
+                    sessionManager.startJoinWait(eventCode, joinWaitTimeoutMillis)
                 } else {
                     isConnecting = false
                 }

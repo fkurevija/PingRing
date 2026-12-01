@@ -70,7 +70,7 @@ class DiscoveryRepository(
     private val context: Context,
     private val sessionManager: SessionManager,
     private val nearbyConnectionsManager: NearbyTransport,
-    private val appearanceSettings: AppearanceSettingsRepository = AppearanceSettingsRepository(context)
+    private val appearanceSettings: AppearanceSettingsRepository,
 ) {
 
     private val TAG = "DiscoveryRepository"

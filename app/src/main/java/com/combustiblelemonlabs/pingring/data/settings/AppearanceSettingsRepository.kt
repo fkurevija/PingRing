@@ -2,8 +2,13 @@ package com.combustiblelemonlabs.pingring.data.settings
 
 import android.content.Context
 import android.os.Build
+import androidx.datastore.preferences.core.MutablePreferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.combustiblelemonlabs.pingring.DeviceEnvironment
 import com.combustiblelemonlabs.pingring.data.AccessibilityFeature
@@ -86,6 +91,49 @@ internal val Context.appearanceDataStore by preferencesDataStore(name = "appeara
 class AppearanceSettingsRepository(private val context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val beaconSettings = BeaconSettingsRepository(context, scope)
+
+    init {
+        // Versioned migration runs once on the single Application-owned instance.
+        // It never deletes data: legacy values only seed modern keys that have
+        // not been written by the user, and the version is bumped afterwards.
+        scope.launch {
+            context.appearanceDataStore.updateData { current ->
+                val values = current.asMap().mapKeys { (key, _) -> key.name }
+                val migrated = AppearanceSettingsMigration.migrate(values)
+                if (migrated == values) {
+                    current
+                } else {
+                    current.toMutablePreferences().apply {
+                        remove(booleanPreferencesKey("dark_mode"))
+                        remove(longPreferencesKey("join_wait_timeout_seconds"))
+                        migrated.forEach { (name, value) ->
+                            when (value) {
+                                is Boolean -> this[booleanPreferencesKey(name)] = value
+                                is Long -> this[longPreferencesKey(name)] = value
+                                is Int -> this[intPreferencesKey(name)] = value
+                                is String -> this[stringPreferencesKey(name)] = value
+                                is Set<*> -> this[stringSetPreferencesKey(name)] =
+                                    value.filterIsInstance<String>().toSet()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** Suspend write for callers that need the value on disk before continuing. */
+    suspend fun write(block: MutablePreferences.() -> Unit) {
+        context.appearanceDataStore.edit(block)
+    }
+
+    suspend fun setNearbyDigitComparisonEnabledNow(enabled: Boolean) = write {
+        this[nearbyDigitComparisonEnabledKey] = enabled
+    }
+
+    suspend fun setUserNameNow(name: String) = write {
+        this[userNameKey] = name
+    }
 
     val themeMode: Flow<ThemeMode> = context.appearanceDataStore.data.map { preferences ->
         preferences[themeModeKey]

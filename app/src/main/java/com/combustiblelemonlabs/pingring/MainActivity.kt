@@ -1,7 +1,7 @@
 package com.combustiblelemonlabs.pingring
 
 import android.os.Bundle
-import android.util.Log
+import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
@@ -22,7 +22,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.combustiblelemonlabs.pingring.BuildConfig
-import com.combustiblelemonlabs.pingring.data.DiscoveryRepository
 import com.combustiblelemonlabs.pingring.data.ForegroundPresenceTracker
 import com.combustiblelemonlabs.pingring.data.LanDebugConnectionsManager
 import com.combustiblelemonlabs.pingring.data.NearbyConnectionsManager
@@ -30,33 +29,21 @@ import com.combustiblelemonlabs.pingring.data.NearbyTransport
 import com.combustiblelemonlabs.pingring.data.PingRingRuntime
 import com.combustiblelemonlabs.pingring.data.PingRingService
 import com.combustiblelemonlabs.pingring.data.nfc.NfcInviteExchange
-import com.combustiblelemonlabs.pingring.data.session.SessionManager
-import com.combustiblelemonlabs.pingring.data.settings.AppearanceSettingsRepository
 import com.combustiblelemonlabs.pingring.data.settings.ThemeMode
 import com.combustiblelemonlabs.pingring.ui.navigation.MainNavigation
 import com.combustiblelemonlabs.pingring.ui.permissions.PermissionWrapper
 import com.combustiblelemonlabs.pingring.ui.theme.PingRingTheme
-import com.combustiblelemonlabs.pingring.data.session.Event
-import com.combustiblelemonlabs.pingring.data.session.SessionState
 
 class MainActivity : AppCompatActivity() {
-    private var crashHandlerInstalled = false
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (!crashHandlerInstalled) {
-            crashHandlerInstalled = true
-            val original = Thread.getDefaultUncaughtExceptionHandler()
-            Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
-                Log.e("PingRingCrash", "Unhandled exception on thread ${thread.name}", throwable)
-                original?.uncaughtException(thread, throwable)
-            }
-        }
         enableEdgeToEdge()
         setContent {
             val context = LocalContext.current.applicationContext
-            val sessionManager = remember(context) { SessionManager(context = context) }
-            val appearanceSettings = remember { AppearanceSettingsRepository(context) }
+            val application = context as PingRingApplication
+            // One owner for the whole process: the service reuses these exact instances.
+            val sessionManager = application.sessionManager
+            val appearanceSettings = application.appearanceSettings
             val themeMode by appearanceSettings.themeMode.collectAsState(
                 initial = ThemeMode.SYSTEM
             )
@@ -70,14 +57,13 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             val discoveryRepository = remember(nearbyConnectionsManager) {
-                DiscoveryRepository(context, sessionManager, nearbyConnectionsManager)
+                PingRingRuntime.configureTransport(context, nearbyConnectionsManager)
             }
             LaunchedEffect(discoveryRepository, appearanceSettings) {
                 appearanceSettings.nearbyDigitComparisonEnabled.collect { enabled ->
                     discoveryRepository.setNearbyDigitComparisonEnabled(enabled)
                 }
             }
-            PingRingRuntime.configure(discoveryRepository)
 
             val lifecycleOwner = LocalLifecycleOwner.current
             DisposableEffect(lifecycleOwner, discoveryRepository) {
@@ -107,6 +93,18 @@ class MainActivity : AppCompatActivity() {
             val sessionState by sessionManager.sessionState.collectAsState()
             val currentEvent = sessionState.currentEvent
             val isHost = sessionState.isHost
+
+            val endedBySystem by sessionManager.endedBySystem.collectAsState()
+            LaunchedEffect(endedBySystem?.eventId) {
+                endedBySystem?.let { snapshot ->
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.session_ended_by_system, snapshot.eventName),
+                        Toast.LENGTH_LONG,
+                    ).show()
+                    sessionManager.acknowledgeSystemEnd()
+                }
+            }
 
             DisposableEffect(currentEvent?.id, currentEvent?.inviteSecret, isHost, lifecycleOwner) {
                 val eventCode = currentEvent?.id

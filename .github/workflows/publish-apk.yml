@@ -13,7 +13,64 @@ permissions:
   contents: write
 
 jobs:
+  # A tag may point at a commit that never ran Build APK's gates (or may be
+  # moved after it did). Re-run the same blocking checks at the tag itself and
+  # assert the checked-out SHA still matches the tag before publishing.
+  verify-tag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository at selected tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag }}
+          fetch-depth: 0
+
+      - name: Assert the tag still resolves to the checked-out commit
+        env:
+          TAG: ${{ github.event.inputs.tag }}
+        run: |
+          set -euo pipefail
+          tag_sha="$(git rev-list -n 1 "$TAG")"
+          head_sha="$(git rev-parse HEAD)"
+          echo "Tag $TAG resolves to $tag_sha; checked out $head_sha"
+          if [ "$tag_sha" != "$head_sha" ]; then
+            echo "::error::The tag moved between checkout and verification; refusing to publish."
+            exit 1
+          fi
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-37.0" "build-tools;36.0.0"
+
+      - name: Alias API 37 platform directory
+        run: |
+          sdk_root="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          platforms_dir="$sdk_root/platforms"
+          if [ -d "$platforms_dir/android-37.0" ] && [ ! -e "$platforms_dir/android-37" ]; then
+            ln -s android-37.0 "$platforms_dir/android-37"
+          fi
+          test -f "$platforms_dir/android-37/android.jar"
+
+      - name: Make Gradle wrapper executable
+        run: chmod +x ./gradlew
+
+      - name: Run blocking unit tests, coverage and lint gates at the tag
+        run: ./gradlew testDebugUnitTest jacocoVerify lintDebug --stacktrace
+
   publish-apk:
+    needs: verify-tag
     runs-on: ubuntu-latest
     timeout-minutes: 30
 

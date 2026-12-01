@@ -309,4 +309,5 @@
     <string name="remove_member_title">¿Quitar miembro?</string>
     <string name="remove_member_confirmation">¿Quitar a %1$s de este PingRing? Se desconectará.</string>
     <string name="remove_member_confirm">Quitar</string>
+    <string name="session_ended_by_system">PingRing %1$s terminó porque el sistema detuvo la aplicación.</string>
 </resources>

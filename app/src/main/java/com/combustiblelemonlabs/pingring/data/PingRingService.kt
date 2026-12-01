@@ -13,26 +13,81 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import com.combustiblelemonlabs.pingring.MainActivity
 import com.combustiblelemonlabs.pingring.R
+import com.combustiblelemonlabs.pingring.data.session.SessionManager
+import com.combustiblelemonlabs.pingring.data.settings.AppearanceSettingsRepository
 
 /**
- * Process-scoped owner for the active discovery session. The Activity configures this before
- * starting [PingRingService]; the service then keeps the same repository running after the
- * Activity is stopped or its task is removed.
+ * Process-scoped owner for the active discovery session.
+ *
+ * The Application creates the single [SessionManager] and
+ * [AppearanceSettingsRepository]; the Activity asks this owner for the one
+ * [DiscoveryRepository] tied to the current transport, and the service reuses
+ * that exact instance. Reconfiguring the transport stops the outgoing radios
+ * before the replacement is published.
  */
 object PingRingRuntime {
-    @Volatile
-    private var discoveryRepository: DiscoveryRepository? = null
+    private val lock = Any()
+    private var repositoryOwner: RepositoryOwner<DiscoveryRepository>? = null
+    @Volatile private var lastTransport: NearbyTransport? = null
+    @Volatile private var sessionManager: SessionManager? = null
+    @Volatile private var appearanceSettings: AppearanceSettingsRepository? = null
+    @Volatile private var serviceStopRequested = false
 
-    fun configure(repository: DiscoveryRepository) {
-        discoveryRepository = repository
+    fun initialize(
+        context: Context,
+        sessionManager: SessionManager,
+        appearanceSettings: AppearanceSettingsRepository,
+    ) {
+        synchronized(lock) {
+            if (this.sessionManager != null) return
+            this.sessionManager = sessionManager
+            this.appearanceSettings = appearanceSettings
+            repositoryOwner = RepositoryOwner { repository -> repository?.stopDiscovery() }
+        }
+    }
+
+    /** Returns the one repository for [transport], stopping the old radios on a real change. */
+    fun configureTransport(context: Context, transport: NearbyTransport): DiscoveryRepository {
+        return synchronized(lock) {
+            val owner = repositoryOwner
+                ?: RepositoryOwner<DiscoveryRepository> { repository -> repository?.stopDiscovery() }
+                    .also { repositoryOwner = it }
+            val current = owner.current
+            if (current != null && lastTransport === transport) {
+                current
+            } else {
+                val manager = checkNotNull(sessionManager) { "PingRingApplication must initialize the runtime" }
+                val settings = checkNotNull(appearanceSettings) { "PingRingApplication must initialize the runtime" }
+                val repository = DiscoveryRepository(context.applicationContext, manager, transport, settings)
+                owner.replace(repository).also { lastTransport = transport }
+            }
+        }
     }
 
     fun startDiscovery() {
-        discoveryRepository?.startDiscovery()
+        repositoryOwner?.current?.startDiscovery()
     }
 
     fun stopDiscovery() {
-        discoveryRepository?.stopDiscovery()
+        repositoryOwner?.current?.stopDiscovery()
+    }
+
+    fun markServiceStopRequested() {
+        serviceStopRequested = true
+    }
+
+    fun onServiceStarted() {
+        serviceStopRequested = false
+    }
+
+    /** START_NOT_STICKY means a kill leaves no session behind; say so explicitly. */
+    fun onServiceDestroyed() {
+        if (serviceStopRequested) {
+            serviceStopRequested = false
+            return
+        }
+        sessionManager?.markEndedBySystem()
+        stopDiscovery()
     }
 }
 
@@ -43,12 +98,14 @@ class PingRingService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action
         if (action == ACTION_STOP_SERVICE) {
+            PingRingRuntime.markServiceStopRequested()
             PingRingRuntime.stopDiscovery()
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
         }
 
+        PingRingRuntime.onServiceStarted()
         val eventId = intent?.getStringExtra(EXTRA_EVENT_ID) ?: getString(R.string.active)
         createNotificationChannel()
 
@@ -82,6 +139,11 @@ class PingRingService : Service() {
         PingRingRuntime.startDiscovery()
 
         return START_NOT_STICKY
+    }
+
+    override fun onDestroy() {
+        PingRingRuntime.onServiceDestroyed()
+        super.onDestroy()
     }
 
     private fun createNotificationChannel() {
@@ -119,6 +181,7 @@ class PingRingService : Service() {
             val intent = Intent(context, PingRingService::class.java).apply {
                 action = ACTION_STOP_SERVICE
             }
+            PingRingRuntime.markServiceStopRequested()
             context.stopService(intent)
             PingRingRuntime.stopDiscovery()
         }

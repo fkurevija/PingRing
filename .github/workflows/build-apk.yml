@@ -3,6 +3,8 @@ name: Build APK
 on:
   push:
     branches: [master]
+  pull_request:
+    branches: [master]
   workflow_dispatch:
 
 permissions:
@@ -159,6 +161,7 @@ jobs:
   # newest APK and the `latest` tag always points at the commit that built it.
   publish-latest:
     needs: build-apk
+    if: ${{ github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write

@@ -311,4 +311,5 @@
     <string name="remove_member_title">Удалить участника?</string>
     <string name="remove_member_confirmation">Удалить участника %1$s из этого PingRing? Подключение будет отключено.</string>
     <string name="remove_member_confirm">Удалить</string>
+    <string name="session_ended_by_system">PingRing %1$s завершён, потому что система остановила приложение.</string>
 </resources>

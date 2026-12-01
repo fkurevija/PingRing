@@ -309,4 +309,5 @@
     <string name="remove_member_title">Remove member?</string>
     <string name="remove_member_confirmation">Remove %1$s from this PingRing? They will be disconnected.</string>
     <string name="remove_member_confirm">Remove</string>
+    <string name="session_ended_by_system">PingRing %1$s ended because the system stopped the app.</string>
 </resources>

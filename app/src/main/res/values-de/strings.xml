@@ -309,4 +309,5 @@
     <string name="remove_member_title">Mitglied entfernen?</string>
     <string name="remove_member_confirmation">%1$s aus diesem PingRing entfernen? Die Verbindung wird getrennt.</string>
     <string name="remove_member_confirm">Entfernen</string>
+    <string name="session_ended_by_system">PingRing %1$s wurde beendet, weil das System die App gestoppt hat.</string>
 </resources>
