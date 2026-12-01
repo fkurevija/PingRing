@@ -112,6 +112,8 @@ android {
     }
 }
 
+
+
 dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.accompanist.permissions)
@@ -138,8 +140,6 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.navigation3)
     implementation(libs.androidx.navigation3.runtime)
     implementation(libs.androidx.navigation3.ui)
-    implementation(libs.androidx.room.ktx)
-    implementation(libs.androidx.room.runtime)
     implementation(libs.coil.compose)
     implementation(libs.converter.moshi)
     implementation(libs.kotlinx.coroutines.android)
@@ -167,7 +167,6 @@ dependencies {
     androidTestImplementation(libs.androidx.runner)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
-    "ksp"(libs.androidx.room.compiler)
     "ksp"(libs.moshi.kotlin.codegen)
 }
 
@@ -334,6 +333,9 @@ val coverageGateExclusions = jacocoExclusions + listOf(
     "**/data/**/DeviceEnvironment*",
     "**/data/**/PingRingRuntime*",
     "**/data/**/PingRingService*",
+    "**/PingRingApplication*",
+    "**/CrashHandlerInstaller*",
+    "**/data/**/SharedPreferencesSessionSnapshotStore*",
     "**/MainActivity*",
     "**/DeviceEnvironment*",
     "**/data/**/RangingSourceProbe*",
@@ -369,6 +371,10 @@ val coverageGateClassExcludes = listOf(
     "com.combustiblelemonlabs.pingring.data.ranging.DeviceOrientationTracker*",
     "com.combustiblelemonlabs.pingring.data.DiscoveryRepository*",
     "com.combustiblelemonlabs.pingring.data.NearbyConnectionsManager*",
+    "com.combustiblelemonlabs.pingring.PingRingApplication*",
+    "com.combustiblelemonlabs.pingring.CrashHandlerInstaller*",
+    "com.combustiblelemonlabs.pingring.data.SharedPreferencesSessionSnapshotStore*",
+    "com.combustiblelemonlabs.pingring.data.RepositoryOwner*",
     "com.combustiblelemonlabs.pingring.MainActivity*",
     "com.combustiblelemonlabs.pingring.data.ble.BleAdvertisingCoordinator*",
     "com.combustiblelemonlabs.pingring.data.ble.BleIdentityScanner*",
@@ -406,6 +412,66 @@ if (jacocoCoverageGateEnabled) {
                 element = "CLASS"
                 excludes = coverageGateClassExcludes
             }
+        }
+    }
+}
+
+/**
+ * Bundle-level floor for the instrumented suite.
+ *
+ * The per-class gate above reads JVM execution data only, so it cannot see the
+ * UI/chat/discovery/transport layers at all. This task parses the JaCoCo XML
+ * produced by `createDebugAndroidTestCoverageReport` and checks the *bundle*
+ * LINE counter. It fails for a missing, empty or below-floor report rather than
+ * passing on an empty input set. CI calls it as an explicitly advisory step;
+ * local callers get its real non-zero exit code.
+ */
+
+tasks.register("instrumentedCoverageVerify") {
+    group = "verification"
+    description = "Fails when instrumented bundle line coverage is below the floor."
+    // Resolved at configuration time so the action captures only a String.
+    val reportPath = "${rootProject.projectDir.absolutePath}/app/build/reports/coverage/androidTest/debug/connected/report.xml"
+
+    doLast {
+        val report = File(reportPath)
+        if (!report.exists()) {
+            throw org.gradle.api.GradleException(
+                "Instrumented coverage report missing at ${report.absolutePath}; " +
+                    "run connectedDebugAndroidTest createDebugAndroidTestCoverageReport first."
+            )
+        }
+        val document = javax.xml.parsers.DocumentBuilderFactory.newInstance()
+            .newDocumentBuilder().parse(report)
+        val children = document.documentElement.childNodes
+        var bundleLine: org.w3c.dom.Element? = null
+        for (index in 0 until children.length) {
+            val node = children.item(index)
+            if (node.nodeType == org.w3c.dom.Node.ELEMENT_NODE &&
+                node.nodeName == "counter" &&
+                (node as org.w3c.dom.Element).getAttribute("type") == "LINE"
+            ) {
+                bundleLine = node
+                break
+            }
+        }
+        val counter = bundleLine ?: throw org.gradle.api.GradleException(
+            "No bundle-level LINE counter in ${report.absolutePath}"
+        )
+        val missed = counter.getAttribute("missed").toIntOrNull()
+            ?: throw org.gradle.api.GradleException("Malformed missed counter in ${report.absolutePath}")
+        val covered = counter.getAttribute("covered").toIntOrNull()
+            ?: throw org.gradle.api.GradleException("Malformed covered counter in ${report.absolutePath}")
+        val total = missed + covered
+        if (total == 0) {
+            throw org.gradle.api.GradleException("Instrumented coverage report has no LINE counters")
+        }
+        val ratio = covered.toDouble() / total
+        println("Instrumented bundle LINE coverage: $covered/$total (${ratio * 100}%), floor 60%")
+        if (ratio * 100 < 60) {
+            throw org.gradle.api.GradleException(
+                "Instrumented bundle line coverage ${ratio * 100}% is below the 60% floor"
+            )
         }
     }
 }

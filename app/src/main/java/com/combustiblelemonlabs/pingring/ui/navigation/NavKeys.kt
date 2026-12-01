@@ -30,6 +30,7 @@ data object DeveloperSettingsKey : NavKey
  * A key like every other destination rather than a flag on AppSettings, so the
  * back stack behaves the way it does for Accessibility and Developer options.
  */
+@Serializable
 data object AboutKey : NavKey
 
 @Serializable

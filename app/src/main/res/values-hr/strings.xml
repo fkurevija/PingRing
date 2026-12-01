@@ -310,4 +310,5 @@
     <string name="remove_member_title">Ukloniti člana?</string>
     <string name="remove_member_confirmation">Ukloniti člana %1$s iz ovog PingRinga? Veza će se prekinuti.</string>
     <string name="remove_member_confirm">Ukloni</string>
+    <string name="session_ended_by_system">PingRing %1$s je završen jer je sustav zaustavio aplikaciju.</string>
 </resources>

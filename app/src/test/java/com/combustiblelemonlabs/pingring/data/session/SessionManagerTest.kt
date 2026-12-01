@@ -6,10 +6,13 @@ import com.combustiblelemonlabs.pingring.data.session.SessionManager
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -217,6 +220,104 @@ class SessionManagerTest {
         sessionManager.endEventFromHost()
 
         assertNull(sessionManager.sessionState.value.currentEvent)
+    }
+
+    @Test
+    fun hostingPersistsAMinimalSnapshotForSystemEndDetection() {
+        val store = FakeSnapshotStore()
+        val manager = SessionManager(snapshotStore = store)
+        val event = event("hosted", name = "Living room").copy(inviteSecret = "secret")
+
+        manager.hostEvent(event)
+
+        assertEquals("hosted", store.snapshot?.eventId)
+        assertEquals("Living room", store.snapshot?.eventName)
+        assertEquals(true, store.snapshot?.isHost)
+        assertEquals("secret", store.snapshot?.inviteSecret)
+    }
+
+    @Test
+    fun anExplicitLeaveDoesNotLeaveARestorableSnapshotBehind() {
+        val store = FakeSnapshotStore()
+        val manager = SessionManager(snapshotStore = store)
+        manager.joinEvent(event("leaving"))
+        assertNotNull(store.snapshot)
+
+        manager.leaveEvent()
+
+        assertNull(store.snapshot)
+    }
+
+    @Test
+    fun aSystemKillSurfacesAnExplicitEndedStateAndDropsTheSnapshot() {
+        val store = FakeSnapshotStore()
+        val manager = SessionManager(snapshotStore = store)
+        manager.joinEvent(event("killed"))
+
+        manager.markEndedBySystem()
+
+        assertEquals("killed", manager.endedBySystem.value?.eventId)
+        assertNull(store.snapshot)
+        assertNull(manager.sessionState.value.currentEvent)
+        manager.acknowledgeSystemEnd()
+        assertNull(manager.endedBySystem.value)
+    }
+
+    @Test
+    fun aNewProcessWithNoSnapshotDoesNotInventAnEndedState() {
+        val manager = SessionManager(snapshotStore = FakeSnapshotStore())
+
+        manager.markEndedBySystem()
+
+        assertNull(manager.endedBySystem.value)
+    }
+
+    @Test
+    fun joinProgressIsOwnedByTheSessionAndSurvivesAComposableRecreation() = runTest {
+        val manager = SessionManager()
+        manager.joinEvent(event("waiting"))
+
+        manager.startJoinWait("waiting", 60_000L, this)
+        assertEquals(JoinProgress.Status.CONNECTING, manager.joinProgress.value?.status)
+        manager.updateFriends(listOf(Friend("host", "Host", 1L)))
+        runCurrent()
+
+        assertEquals(JoinProgress.Status.CONNECTED, manager.joinProgress.value?.status)
+        assertEquals("waiting", manager.joinProgress.value?.eventId)
+        manager.acknowledgeJoinResult()
+        assertNull(manager.joinProgress.value)
+    }
+
+    @Test
+    fun cancellingTheJoinWaitCancelsTheJobAndClearsProgress() = runTest {
+        val manager = SessionManager()
+        manager.joinEvent(event("waiting"))
+        manager.startJoinWait("waiting", 60_000L, this)
+
+        manager.cancelJoinWait()
+        manager.updateFriends(listOf(Friend("host", "Host", 1L)))
+        runCurrent()
+
+        assertNull(manager.joinProgress.value)
+    }
+
+    @Test
+    fun anUnansweredJoinWaitEndsInAFailedProgressState() = runTest {
+        val manager = SessionManager()
+        manager.joinEvent(event("waiting"))
+        manager.startJoinWait("waiting", 5L, this)
+
+        advanceTimeBy(10L)
+        runCurrent()
+
+        assertEquals(JoinProgress.Status.FAILED, manager.joinProgress.value?.status)
+    }
+
+    private class FakeSnapshotStore : SessionSnapshotStore {
+        var snapshot: SessionSnapshot? = null
+        override fun save(snapshot: SessionSnapshot) { this.snapshot = snapshot }
+        override fun load(): SessionSnapshot? = snapshot
+        override fun clear() { snapshot = null }
     }
 
     private fun chat(id: String) = ChatMessage(
