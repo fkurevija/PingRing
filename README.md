@@ -142,6 +142,12 @@ Portions of this codebase, documentation, or tests were generated or refactored 
 
 ---
 
+## 📄 License
+
+This software is proprietary and all rights are reserved by the copyright holder. No license or other permission is granted. See [NOTICE](NOTICE) for the full notice.
+
+---
+
 <div align="center">
   <sub>Built with ❤️ for staying connected when the network isn't.</sub>
 </div>
