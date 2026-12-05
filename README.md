@@ -9,6 +9,7 @@
 [![UI](https://img.shields.io/badge/UI-Jetpack_Compose_&_Material_3-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white)](https://developer.android.com/jetpack/compose)
 [![Mesh](https://img.shields.io/badge/Mesh-Nearby_Connections-FF6F00?style=for-the-badge&logo=google&logoColor=white)](https://developers.google.com/nearby/connections/overview)
 [![Ranging](https://img.shields.io/badge/Precision-Ultra--Wideband_%28UWB%29-00599C?style=for-the-badge&logo=radar&logoColor=white)](https://developer.android.com/guide/topics/connectivity/uwb)
+<img src="https://img.shields.io/badge/License-Proprietary-red.svg?style=for-the-badge" alt="License" />
 
 <p align="center">
   Locate, rally, chat, and coordinate with friends at crowded events, concerts, or festivals.<br/>
