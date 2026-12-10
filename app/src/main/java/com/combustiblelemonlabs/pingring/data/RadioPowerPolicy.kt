@@ -60,6 +60,8 @@ object RadioPowerPolicy {
         val hotspotActive: Boolean,
         val onBattery: Boolean = true,
         val batterySaverEnabled: Boolean = false,
+        /** Device thermal throttling state (0 = none ... 4 = critical). */
+        val thermalState: Int = 0,
     )
 
     /**
@@ -97,7 +99,42 @@ object RadioPowerPolicy {
     const val PASS_THRESHOLD_MEMBERS = 3
 
     /**
-     * Chooses the settings for the current load.
+     * Degradation ladder for radio power tiers.
+     *
+     * Tier 1 (Active/Close range): UWB + BLE active scanning — full precision.
+     * Tier 2 (Medium range / Battery Saver): Wi-Fi RTT + BLE balanced scanning — reduced precision.
+     * Tier 3 (Distant / Low Battery): BLE RSSI distance estimation only — UWB and RTT disabled.
+     *
+     * Each tier steps down radio usage to stay within thermal and battery constraints.
+     */
+    enum class RadioTier {
+        /** Full precision: UWB + BLE active scanning available. */
+        ACTIVE,
+        /** Reduced precision: Wi-Fi RTT + BLE balanced scanning, UWB disabled. */
+        MEDIUM_RANGE,
+        /** Minimal precision: BLE RSSI only, UWB and RTT disabled. */
+        DISTANT_LOW_BATTERY,
+    }
+
+    /**
+     * Determines which radio tier the device should operate in.
+     *
+     * [thermalState] is the device's current thermal throttling state (0 = none, 1 = mild,
+     * 2 = moderate, 3 = severe, 4 = critical) from ThermalManager.
+     */
+    fun tier(
+        batterySaverEnabled: Boolean,
+        thermalState: Int,
+        memberCount: Int,
+        uwbActive: Boolean,
+    ): RadioTier = when {
+        batterySaverEnabled || thermalState >= 3 -> RadioTier.DISTANT_LOW_BATTERY
+        thermalState >= 2 || memberCount == 0 -> RadioTier.MEDIUM_RANGE
+        else -> RadioTier.ACTIVE
+    }
+
+    /**
+     * Chooses the settings for the current load, adjusted for the radio tier.
      *
      * [supportsExtendedAdvertising] decides whether a second pass can actually
      * differ from the first: without it both passes would be identical requests
@@ -108,21 +145,34 @@ object RadioPowerPolicy {
         load: Load,
         supportsExtendedAdvertising: Boolean,
     ): Plan {
+        val tier = tier(
+            batterySaverEnabled = load.batterySaverEnabled,
+            thermalState = load.thermalState,
+            memberCount = load.memberCount,
+            uwbActive = load.uwbActive,
+        )
+
         val crowded = load.memberCount >= PASS_THRESHOLD_MEMBERS
-        val secondPass = supportsExtendedAdvertising && crowded && !load.batterySaverEnabled
+        val secondPass = supportsExtendedAdvertising && crowded && !load.batterySaverEnabled && tier == RadioTier.ACTIVE
 
         return Plan(
             scanEffort = when {
+                tier == RadioTier.DISTANT_LOW_BATTERY -> ScanEffort.BALANCED
+                tier == RadioTier.MEDIUM_RANGE -> ScanEffort.BALANCED
                 load.batterySaverEnabled || (load.hotspotActive && load.uwbActive && !load.onBattery) -> ScanEffort.BALANCED
                 else -> ScanEffort.ACTIVE
             },
             scanPassCount = if (secondPass) MAX_SCAN_PASSES else 1,
-            uwbRetentionMillis = if (load.batterySaverEnabled) {
-                UWB_RETENTION_BUSY_MILLIS / 2
-            } else if (load.uwbActive && (load.hotspotActive || !load.onBattery)) {
-                UWB_RETENTION_BUSY_MILLIS
-            } else {
-                UWB_RETENTION_ACTIVE_MILLIS
+            uwbRetentionMillis = when (tier) {
+                RadioTier.DISTANT_LOW_BATTERY -> 0L
+                RadioTier.MEDIUM_RANGE -> UWB_RETENTION_BUSY_MILLIS / 2
+                RadioTier.ACTIVE -> if (load.batterySaverEnabled) {
+                    UWB_RETENTION_BUSY_MILLIS / 2
+                } else if (load.uwbActive && (load.hotspotActive || !load.onBattery)) {
+                    UWB_RETENTION_BUSY_MILLIS
+                } else {
+                    UWB_RETENTION_ACTIVE_MILLIS
+                }
             },
         )
     }

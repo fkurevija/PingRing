@@ -13,6 +13,7 @@ import android.os.SystemClock
 import android.util.Log
 import java.security.SecureRandom
 import java.util.Base64
+import java.util.concurrent.locks.ReentrantLock
 import com.google.android.gms.nearby.Nearby
 import com.google.android.gms.nearby.connection.*
 import kotlinx.coroutines.flow.SharedFlow
@@ -362,6 +363,17 @@ class NearbyConnectionsManager(private val context: Context) : NearbyTransport {
     private var localEventId: String? = null
     private var isLocalHost: Boolean = false
 
+    /** Guards all mutable connection state so Nearby's asynchronous callbacks cannot corrupt it. */
+    private val connectionStateLock = ReentrantLock()
+
+    /** Tracks how many times this device has attempted to reconnect to a given peer. */
+    private val reconnectAttempts = mutableMapOf<String, Int>()
+
+    companion object {
+        private const val RECONNECT_BASE_DELAY_MILLIS = 1_000L
+        private const val RECONNECT_MAX_DELAY_MILLIS = 30_000L
+    }
+
     /**
      * Supplies the current event's host peer id, set by [DiscoveryRepository].
      *
@@ -605,26 +617,31 @@ class NearbyConnectionsManager(private val context: Context) : NearbyTransport {
 
     override fun connectToPeer(peerId: String) {
         if (peerId == localPeerId) return
-        val registeredIdentity = meshIdentityKeyProvider?.invoke(peerId)
-        val connectedEndpoint = connectedEndpoints[peerId]
-        if (registeredIdentity != null && connectedEndpoint in authorizedEndpoints) {
-            if (meshHandshakeEndpoints.add(connectedEndpoint!!)) {
-                beginMeshAuthentication(connectedEndpoint, peerId)
+        connectionStateLock.lock()
+        try {
+            val registeredIdentity = meshIdentityKeyProvider?.invoke(peerId)
+            val connectedEndpoint = connectedEndpoints[peerId]
+            if (registeredIdentity != null && connectedEndpoint in authorizedEndpoints) {
+                if (meshHandshakeEndpoints.add(connectedEndpoint!!)) {
+                    beginMeshAuthentication(connectedEndpoint, peerId)
+                }
+                return
             }
-            return
+            val hostPeerId = hostPeerIdProvider?.invoke() ?: discoveredHostPeerId
+            val alreadyAdmitted = registeredIdentity != null
+            if (!MeshRoutingPolicy.shouldConnectToDiscoveredPeer(
+                    localPeerId = localPeerId,
+                    discoveredPeerId = peerId,
+                    isHost = isLocalHost,
+                    hostPeerId = hostPeerId,
+                    alreadyAdmitted = alreadyAdmitted,
+                )
+            ) return
+            val endpointId = discoveredEndpointsByPeerId[peerId] ?: return
+            requestConnectionToEndpoint(peerId, endpointId)
+        } finally {
+            connectionStateLock.unlock()
         }
-        val hostPeerId = hostPeerIdProvider?.invoke() ?: discoveredHostPeerId
-        val alreadyAdmitted = registeredIdentity != null
-        if (!MeshRoutingPolicy.shouldConnectToDiscoveredPeer(
-                localPeerId = localPeerId,
-                discoveredPeerId = peerId,
-                isHost = isLocalHost,
-                hostPeerId = hostPeerId,
-                alreadyAdmitted = alreadyAdmitted,
-            )
-        ) return
-        val endpointId = discoveredEndpointsByPeerId[peerId] ?: return
-        requestConnectionToEndpoint(peerId, endpointId)
     }
 
     private fun requestConnectionToEndpoint(peerId: String, endpointId: String) {
@@ -639,19 +656,24 @@ class NearbyConnectionsManager(private val context: Context) : NearbyTransport {
     }
 
     override fun stopAll() {
-        Log.i(TAG, "stopAll called; stopping advertising/discovery and clearing connected endpoints")
-        stopMeshPresenceHeartbeat()
-        connectionsClient.stopAdvertising()
-        connectionsClient.stopDiscovery()
-        if (pendingClosureSends > 0) {
-            closureStopRequested = true
-            forceClosureStopRunnable?.let(handler::removeCallbacks)
-            forceClosureStopRunnable = Runnable { finishStopAll() }.also { runnable ->
-                handler.postDelayed(runnable, CLOSURE_SEND_GRACE_MILLIS)
+        connectionStateLock.lock()
+        try {
+            Log.i(TAG, "stopAll called; stopping advertising/discovery and clearing connected endpoints")
+            stopMeshPresenceHeartbeat()
+            connectionsClient.stopAdvertising()
+            connectionsClient.stopDiscovery()
+            if (pendingClosureSends > 0) {
+                closureStopRequested = true
+                forceClosureStopRunnable?.let(handler::removeCallbacks)
+                forceClosureStopRunnable = Runnable { finishStopAll() }.also { runnable ->
+                    handler.postDelayed(runnable, CLOSURE_SEND_GRACE_MILLIS)
+                }
+                return
             }
-            return
+            finishStopAll()
+        } finally {
+            connectionStateLock.unlock()
         }
-        finishStopAll()
     }
 
     private fun finishStopAll() {
@@ -1061,6 +1083,8 @@ class NearbyConnectionsManager(private val context: Context) : NearbyTransport {
             // the staleness timeout to notice it went quiet.
             if (!peerId.isNullOrBlank()) {
                 events.onPeerDisconnected(peerId)
+                // Exponential-backoff reconnect for dropped peers.
+                onPeerDisconnected(peerId)
             }
         }
     }
@@ -1363,4 +1387,32 @@ class NearbyConnectionsManager(private val context: Context) : NearbyTransport {
         return true
     }
 
+    /** How long this device has waited to reconnect to a given peer, backing off exponentially. */
+    private fun backoffDelayMillis(peerId: String): Long {
+        val attempts = reconnectAttempts[peerId] ?: 0
+        reconnectAttempts[peerId] = attempts + 1
+        val jitter = Math.random() * 500L
+        val delay = kotlin.math.min(RECONNECT_BASE_DELAY_MILLIS * (1L shl attempts), RECONNECT_MAX_DELAY_MILLIS) + jitter.toLong()
+        Log.i(TAG, "Reconnect to $peerId in ${delay}ms (attempt $attempts)")
+        return delay
+    }
+
+    /** Called when a peer connection drops; schedules an exponential-backoff reconnect. */
+    fun onPeerDisconnected(peerId: String) {
+        handler.postDelayed({
+            connectionStateLock.lock()
+            try {
+                if (peerId in connectedEndpoints.values || peerId in discoveredEndpointsByPeerId) {
+                    // Already reconnected or still connected; nothing to do.
+                    return@postDelayed
+                }
+                val endpointId = discoveredEndpointsByPeerId[peerId]
+                if (endpointId != null) {
+                    requestConnectionToEndpoint(peerId, endpointId)
+                }
+            } finally {
+                connectionStateLock.unlock()
+            }
+        }, backoffDelayMillis(peerId))
+    }
 }
