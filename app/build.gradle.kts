@@ -116,7 +116,6 @@ android {
 
 dependencies {
     implementation(platform(libs.androidx.compose.bom))
-    implementation(libs.accompanist.permissions)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.camera.camera2)
@@ -140,6 +139,8 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.navigation3)
     implementation(libs.androidx.navigation3.runtime)
     implementation(libs.androidx.navigation3.ui)
+    implementation("androidx.navigationevent:navigationevent:1.2.0")
+    implementation("androidx.navigationevent:navigationevent-compose:1.2.0")
     implementation(libs.coil.compose)
     implementation(libs.converter.moshi)
     implementation(libs.kotlinx.coroutines.android)
@@ -153,7 +154,6 @@ dependencies {
     implementation(libs.play.services.nearby)
     implementation(libs.androidx.uwb)
     implementation(libs.retrofit)
-    implementation(libs.accompanist.permissions)
     implementation(libs.mlkit.barcode.scanning)
     implementation(libs.zxing.core)
     testImplementation(libs.androidx.core)

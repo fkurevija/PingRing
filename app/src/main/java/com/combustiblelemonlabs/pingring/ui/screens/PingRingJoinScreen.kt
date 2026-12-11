@@ -1,7 +1,9 @@
 package com.combustiblelemonlabs.pingring.ui.screens
 
 import android.content.pm.PackageManager
-import androidx.activity.compose.BackHandler
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
+import androidx.navigationevent.NavigationEventInfo
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -13,6 +15,7 @@ import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -38,18 +41,22 @@ fun PingRingJoinScreen(
     onBack: () -> Unit,
     onJoinEvent: (eventCode: String, username: String, inviteSecret: String?) -> Unit
 ) {
-    var eventCode by remember { mutableStateOf("") }
-    var username by remember(savedUsername) { mutableStateOf(savedUsername) }
-    var inputError by remember { mutableStateOf<String?>(null) }
-    var usernameError by remember { mutableStateOf<String?>(null) }
-    var showScanner by remember { mutableStateOf(false) }
+    var eventCode by rememberSaveable { mutableStateOf("") }
+    var username by rememberSaveable(savedUsername) { mutableStateOf(savedUsername) }
+    var inputError by rememberSaveable { mutableStateOf<String?>(null) }
+    var usernameError by rememberSaveable { mutableStateOf<String?>(null) }
+    var showScanner by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
 
     // Nothing is live yet on this screen, so back simply means "never mind" -
     // but say so explicitly instead of leaning on the navigation default, which
     // pops whatever is underneath and would take the user out of the app
     // entirely if this screen were ever the only entry on the stack.
-    BackHandler { onBack() }
+    NavigationBackHandler(
+    state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
+    isBackEnabled = true,
+    onBackCompleted = { onBack() }
+)
 
     fun attemptJoin(codeToUse: String, inviteSecret: String? = null) {
         val rawUsername = username.trim()
@@ -205,7 +212,7 @@ fun PingRingJoinScreen(
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold
                         ),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth().imePadding()
                     )
 
                     Spacer(Modifier.height(16.dp))

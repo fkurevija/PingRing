@@ -1,7 +1,9 @@
 package com.combustiblelemonlabs.pingring.ui.screens
 
 import android.content.pm.PackageManager
-import androidx.activity.compose.BackHandler
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
+import androidx.navigationevent.NavigationEventInfo
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -39,6 +42,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -85,11 +89,11 @@ fun HostSetupScreen(
     existingMemberNames: List<String> = emptyList(),
 ) {
     val defaultHostName = stringResource(R.string.host_default_name)
-    var username by remember(defaultHostName) { mutableStateOf(savedUsername.ifBlank { defaultHostName }) }
-    var propagatedUsername by remember(defaultHostName) {
+    var username by rememberSaveable(defaultHostName) { mutableStateOf(savedUsername.ifBlank { defaultHostName }) }
+    var propagatedUsername by rememberSaveable(defaultHostName) {
         mutableStateOf(savedUsername.ifBlank { defaultHostName })
     }
-    var showEndConfirmation by remember { mutableStateOf(false) }
+    var showEndConfirmation by rememberSaveable { mutableStateOf(false) }
     val usernameError = TextInputPolicy.usernameError(username, existingMemberNames)
 
     LaunchedEffect(username, usernameError) {
@@ -106,7 +110,11 @@ fun HostSetupScreen(
     // radar is reached from here, and the default pop would otherwise either
     // drop the user out of the app or quietly return to Home with the event
     // still running and nobody told.
-    BackHandler { showEndConfirmation = true }
+    NavigationBackHandler(
+    state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
+    isBackEnabled = true,
+    onBackCompleted = { showEndConfirmation = true }
+)
 
     LaunchedEffect(discoveryRepository) {
         discoveryRepository.startDiscovery()
@@ -237,7 +245,7 @@ fun HostSetupScreen(
                             keyboardOptions = KeyboardOptions(
                                 capitalization = KeyboardCapitalization.Words
                             ),
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth().imePadding()
                         )
                         if (usernameError != null) {
                             Text(

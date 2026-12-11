@@ -82,6 +82,14 @@ These proposals remain evaluation work; no calibration, anchor workflow, or AoA 
 - **Environmental Mapping Integration.** Support uploading CAD or JSON floor plans to contextualize distance/bearing estimates and provide visual map-matched drift correction.
 - **Set an emoji alongside your username.** Optional, unset by default, and deliberately not built. Usernames identify members in chat and approval cards; an emoji would be a second, loosely-authenticated identity field hanging off a name that is already shown everywhere. If it is added, two decisions come first — whether it travels in the same signed payload as the name, and whether it is restricted to a small fixed set the way chat bubble colours are, so two phones cannot render the same member differently.
 
+### Deferred UI/UX work (documented, not implemented)
+
+- **TopAppBar window insets.** Add `windowInsets = AppBarDefaults.topAppBarWindowInsets` to all `TopAppBar` usages (RadarTopAppBar, PingRingJoinScreen, HostSetupScreen, RadarScreenContent, ConnectionSettingsScreen, DeveloperSettingsScreen, NotificationSettingsScreen, PingRingSettingsScreen, QrScannerScreen, AboutScreenContent). Deferred because `androidx.compose.material3.AppBarDefaults` does not exist in the pinned Material3 version (Compose BOM 2024.09.00); upgrading Material3 is a separate dependency decision.
+
+- **PeerList adaptive grid.** Replace the phone-only `LazyColumn` with `BoxWithConstraints` + `LazyVerticalGrid(GridCells.Adaptive(300.dp))` for widths ≥ 600 dp (tablet two-column, phone single-column). Deferred — the migration introduced unresolved-reference failures on `GridCells`/`LazyVerticalGrid` items overload and could not be validated against a device; reverted to `git` HEAD.
+
+- **NavigationSuiteScaffold + ListDetailSceneStrategy.** Wrap `AppNavigationGraph`'s `Box` host in `NavigationSuiteScaffold` with `rememberNavigationSuiteScaffoldState` and branch on `NavigationSuiteType` for tablet/list-detail. Deferred because `androidx.compose.material3.adaptive.navigation3` artifact does not resolve at `1.3.0`; `adaptive-navigation` is present but the `navigation3` integration artifact is missing from the repository.
+
 ---
 
 [← Back to README](../README.md)

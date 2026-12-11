@@ -1,6 +1,7 @@
 package com.combustiblelemonlabs.pingring.ui.screens
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,6 +29,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,7 +51,7 @@ fun DeveloperSettingsScreen(
     val lanDebugHost by appearanceSettings.lanDebugHost.collectAsState(initial = "10.0.2.2")
     val realTimePolicyVisualizationEnabled by appearanceSettings.realTimePolicyVisualizationEnabled.collectAsState(initial = false)
     val dataExportApiEnabled by appearanceSettings.dataExportApiEnabled.collectAsState(initial = false)
-    var hostFieldValue by remember(lanDebugHost) { mutableStateOf(lanDebugHost) }
+    var hostFieldValue by rememberSaveable(lanDebugHost) { mutableStateOf(lanDebugHost) }
 
     Scaffold(
         topBar = {
@@ -96,7 +98,7 @@ fun DeveloperSettingsScreen(
                     supportingText = { Text(stringResource(R.string.relay_host_help)) },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp).imePadding(),
                 )
             }
 

@@ -310,4 +310,31 @@
     <string name="remove_member_confirmation">Remove %1$s from this PingRing? They will be disconnected.</string>
     <string name="remove_member_confirm">Remove</string>
     <string name="session_ended_by_system">PingRing %1$s ended because the system stopped the app.</string>
+    <string name="permissions_permanently_denied" translatable="false">Permissions Permanently Denied</string>
+    <string name="open_app_settings" translatable="false">Open App Settings</string>
+    <string name="copy" translatable="false">Copy</string>
+    <string name="report_bug" translatable="false">Report Bug</string>
+    <string name="wifi" translatable="false">Wifi</string>
+    <string name="campaign" translatable="false">Campaign</string>
+    <string name="play" translatable="false">Play</string>
+    <string name="security" translatable="false">Security</string>
+    <string name="network" translatable="false">Network</string>
+    <string name="battery_saver" translatable="false">Battery Saver</string>
+    <string name="analytics" translatable="false">Analytics</string>
+    <string name="export_data" translatable="false">Export Data</string>
+    <string name="radar" translatable="false">Radar</string>
+    <string name="add" translatable="false">Add</string>
+    <string name="scan_qr" translatable="false">Scan Qr</string>
+    <string name="nfc" translatable="false">Nfc</string>
+    <string name="connection_status" translatable="false">Connection Status</string>
+    <string name="remove_peer" translatable="false">Remove Peer</string>
+    <string name="invite_secret" translatable="false">Invite Secret</string>
+    <string name="scan_qr_code" translatable="false">Scan Qr Code</string>
+    <string name="sensors" translatable="false">Sensors</string>
+    <string name="tune" translatable="false">Tune</string>
+    <string name="bluetooth_disabled" translatable="false">Bluetooth Disabled</string>
+    <string name="location" translatable="false">Location</string>
+    <string name="add_person" translatable="false">Add Person</string>
+    <string name="volume" translatable="false">Volume</string>
+    <string name="vibration" translatable="false">Vibration</string>
 </resources>

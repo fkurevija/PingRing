@@ -8,6 +8,7 @@ import com.combustiblelemonlabs.pingring.data.LanDebugConnectionsManager
 import com.combustiblelemonlabs.pingring.data.NearbyTransport
 import com.combustiblelemonlabs.pingring.data.session.MeshPresencePayloadDto
 import com.combustiblelemonlabs.pingring.data.session.SessionManager
+import com.combustiblelemonlabs.pingring.data.settings.AppearanceSettingsRepository
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -44,7 +45,8 @@ class TrackingSelectionInstrumentedTest {
         session.hostEvent(Event.create(id = "NAMES1", hostPeerId = session.peerId.value, useUwb = false))
         session.setUserName("Ana")
         val transport = TestTransport()
-        val repository = DiscoveryRepository(context, session, transport)
+        val appearanceSettings = AppearanceSettingsRepository(context)
+        val repository = DiscoveryRepository(context, session, transport, appearanceSettings)
         try {
             repository.startDiscovery()
             withTimeout(5_000L) { transport.receivedMeshPresence.subscriptionCount.first { it > 0 } }
@@ -73,7 +75,8 @@ class TrackingSelectionInstrumentedTest {
         val session = SessionManager()
         session.hostEvent(Event.create(id = "FOCUS1", hostPeerId = session.peerId.value, useUwb = false))
         val transport = TestTransport()
-        val repository = DiscoveryRepository(context, session, transport)
+        val appearanceSettings = AppearanceSettingsRepository(context)
+        val repository = DiscoveryRepository(context, session, transport, appearanceSettings)
         try {
             repository.startDiscovery()
             withTimeout(5_000L) { transport.connectionEstablished.subscriptionCount.first { it > 0 } }
@@ -107,7 +110,8 @@ class TrackingSelectionInstrumentedTest {
         val session = SessionManager()
         session.joinEvent(Event.create(id = "FOCUS2", hostPeerId = "host", useUwb = false))
         val transport = TestTransport()
-        val repository = DiscoveryRepository(context, session, transport)
+        val appearanceSettings = AppearanceSettingsRepository(context)
+        val repository = DiscoveryRepository(context, session, transport, appearanceSettings)
         try {
             repository.startDiscovery()
             withTimeout(5_000L) { transport.connectionEstablished.subscriptionCount.first { it > 0 } }

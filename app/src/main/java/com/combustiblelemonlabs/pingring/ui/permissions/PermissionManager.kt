@@ -1,30 +1,36 @@
 package com.combustiblelemonlabs.pingring.ui.permissions
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.google.accompanist.permissions.*
 import com.combustiblelemonlabs.pingring.R
 
-/**
- * Whether [permission] is actually a recognized, requestable permission on
- * this device. Some permissions (e.g. android.permission.ACCESS_LOCAL_NETWORK)
- * are gated on [Build.VERSION.SDK_INT] in code, but individual OEM builds can
- * report a matching SDK level while still lacking the permission itself
- * (it may only exist on certain preview/canary builds of that API level).
- * Requesting an unrecognized permission can never be granted by the system,
- * which would permanently strand the user on the permissions gate - so any
- * such permission must be verified to exist before it's required upfront.
- */
 private fun isPermissionDeclaredOnDevice(packageManager: PackageManager, permission: String): Boolean {
     return try {
         packageManager.getPermissionInfo(permission, 0)
@@ -34,12 +40,13 @@ private fun isPermissionDeclaredOnDevice(packageManager: PackageManager, permiss
     }
 }
 
-@OptIn(ExperimentalPermissionsApi::class)
 @Composable
 fun PermissionWrapper(
     content: @Composable () -> Unit,
 ) {
-    val packageManager = LocalContext.current.packageManager
+    val context = LocalContext.current
+    val packageManager = context.packageManager
+
     val hasBluetooth = remember(packageManager) {
         packageManager.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH) ||
                 packageManager.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE)
@@ -75,7 +82,7 @@ fun PermissionWrapper(
         ) {
             list.add(Manifest.permission.ACCESS_LOCAL_NETWORK)
         }
-        list
+        list.toTypedArray()
     }
 
     if (permissions.isEmpty()) {
@@ -83,18 +90,41 @@ fun PermissionWrapper(
         return
     }
 
-    val permissionState = rememberMultiplePermissionsState(permissions)
+    val allGranted = remember(permissions) {
+        permissions.all {
+            context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED
+        }
+    }
 
-    if (permissionState.allPermissionsGranted) {
+    val launcher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { granted ->
+    }
+
+    if (allGranted) {
         content()
     } else {
-        PermissionRationale(permissionState)
+        PermissionRationale(permissions, launcher)
     }
 }
 
-@OptIn(ExperimentalPermissionsApi::class)
 @Composable
-fun PermissionRationale(permissionState: MultiplePermissionsState) {
+fun PermissionRationale(
+    permissions: Array<String>,
+    launcher: androidx.activity.result.ActivityResultLauncher<Array<String>>,
+) {
+    val context = LocalContext.current
+    var showSettings by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        val anyNotGranted = permissions.any { permission ->
+            context.checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED
+        }
+        if (anyNotGranted) {
+            showSettings = true
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -102,20 +132,47 @@ fun PermissionRationale(permissionState: MultiplePermissionsState) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Text(
-            text = stringResource(R.string.permissions_required),
-            style = MaterialTheme.typography.headlineSmall,
-            textAlign = TextAlign.Center
-        )
-        Spacer(modifier = Modifier.height(16.dp))
-        Text(
-            text = stringResource(R.string.permissions_rationale),
-            style = MaterialTheme.typography.bodyMedium,
-            textAlign = TextAlign.Center
-        )
-        Spacer(modifier = Modifier.height(24.dp))
-        Button(onClick = { permissionState.launchMultiplePermissionRequest() }) {
-            Text(stringResource(if (permissionState.shouldShowRationale) R.string.allow_in_settings else R.string.grant_permissions))
+        if (showSettings) {
+            Text(
+                text = stringResource(R.string.permissions_required),
+                style = MaterialTheme.typography.headlineSmall,
+                textAlign = TextAlign.Center,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                text = stringResource(R.string.permissions_permanently_denied),
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(24.dp))
+            Button(
+                onClick = {
+                    val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                        .addCategory(Intent.CATEGORY_DEFAULT)
+                        .setData(android.net.Uri.parse("package:${context.packageName}"))
+                    context.startActivity(intent)
+                }
+            ) {
+                Text(stringResource(R.string.open_app_settings))
+            }
+        } else {
+            Text(
+                text = stringResource(R.string.permissions_required),
+                style = MaterialTheme.typography.headlineSmall,
+                textAlign = TextAlign.Center,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                text = stringResource(R.string.permissions_rationale),
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(24.dp))
+            Button(onClick = { launcher.launch(permissions) }) {
+                Text(stringResource(R.string.grant_permissions))
+            }
         }
     }
 }

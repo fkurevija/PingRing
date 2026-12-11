@@ -21,6 +21,7 @@ import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.combustiblelemonlabs.pingring.data.DiscoveryRepository
 import com.combustiblelemonlabs.pingring.data.PendingJoinRequest
+import com.combustiblelemonlabs.pingring.data.settings.AppearanceSettingsRepository
 import com.combustiblelemonlabs.pingring.ui.screens.HostSetupScreen
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -81,6 +82,7 @@ class HostSetupScreenInstrumentedTest {
         onView: () -> Unit = {},
     ) {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        val appearanceSettings = AppearanceSettingsRepository(context)
         // The screen asks the repository only whether this device can range, so
         // a repository is needed but no radio is ever touched. The production
         // transport is used rather than the debug one, which would need a relay
@@ -88,7 +90,8 @@ class HostSetupScreenInstrumentedTest {
         val repository = DiscoveryRepository(
             context = context,
             sessionManager = com.combustiblelemonlabs.pingring.data.session.SessionManager(),
-            nearbyConnectionsManager = com.combustiblelemonlabs.pingring.data.NearbyConnectionsManager(context)
+            nearbyConnectionsManager = com.combustiblelemonlabs.pingring.data.NearbyConnectionsManager(context),
+            appearanceSettings = appearanceSettings,
         )
         composeRule.setContent {
             MaterialTheme {

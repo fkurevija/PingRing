@@ -34,6 +34,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,11 +69,11 @@ fun ConnectionSettingsScreen(
 ) {
     val context = LocalContext.current
     val delayMinutes = (connectionRecoveryPromptDelayMillis / 60_000L).toInt().coerceIn(1, 10)
-    var delayDraft by remember { mutableFloatStateOf(delayMinutes.toFloat()) }
+    var delayDraft by rememberSaveable { mutableFloatStateOf(delayMinutes.toFloat()) }
     LaunchedEffect(delayMinutes) { delayDraft = delayMinutes.toFloat() }
 
     val joinWaitSeconds = (joinWaitTimeoutMillis / 1_000L).toFloat()
-    var joinWaitDraft by remember { mutableFloatStateOf(joinWaitSeconds) }
+    var joinWaitDraft by rememberSaveable { mutableFloatStateOf(joinWaitSeconds) }
     LaunchedEffect(joinWaitSeconds) { joinWaitDraft = joinWaitSeconds }
 
     Scaffold(

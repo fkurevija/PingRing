@@ -1,6 +1,8 @@
 package com.combustiblelemonlabs.pingring.ui.screens
 
-import androidx.activity.compose.BackHandler
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
+import androidx.navigationevent.NavigationEventInfo
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -125,13 +127,13 @@ fun RadarScreenContent(
     onLeaveEvent: () -> Unit,
     onEndEvent: () -> Unit,
 ) {
-    var showEndConfirmation by remember { mutableStateOf(false) }
-    var showBeaconSheet by remember { mutableStateOf(false) }
-    var showChatSettings by remember { mutableStateOf(false) }
-    var refused by remember { mutableStateOf<Long?>(null) }
-    var showQrCode by remember { mutableStateOf(false) }
-    var showMemberSheet by remember { mutableStateOf(false) }
-    var showConnectionLostDialog by remember(eventId) { mutableStateOf(false) }
+    var showEndConfirmation by rememberSaveable { mutableStateOf(false) }
+    var showBeaconSheet by rememberSaveable { mutableStateOf(false) }
+    var showChatSettings by rememberSaveable { mutableStateOf(false) }
+    var refused by rememberSaveable { mutableStateOf<Long?>(null) }
+    var showQrCode by rememberSaveable { mutableStateOf(false) }
+    var showMemberSheet by rememberSaveable { mutableStateOf(false) }
+    var showConnectionLostDialog by rememberSaveable(eventId) { mutableStateOf(false) }
     var connectionLostSnoozedUntilMillis by rememberSaveable(eventId) { mutableLongStateOf(0L) }
     var connectionPromptSilenced by rememberSaveable(eventId) { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -152,7 +154,11 @@ fun RadarScreenContent(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    BackHandler { showEndConfirmation = true }
+    NavigationBackHandler(
+    state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
+    isBackEnabled = true,
+    onBackCompleted = { showEndConfirmation = true }
+)
     LaunchedEffect(Unit) { focusManager.clearFocus() }
     LaunchedEffect(discoveryRepository) { discoveryRepository?.startDiscovery() }
 

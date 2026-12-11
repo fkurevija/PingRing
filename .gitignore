@@ -80,3 +80,4 @@ __pycache__/
 /.continue/prompts/review.md
 /.continue/prompts/test.md
 /.clinerules/testing.md
+/AGENT_INSTRUCTION_SET.md

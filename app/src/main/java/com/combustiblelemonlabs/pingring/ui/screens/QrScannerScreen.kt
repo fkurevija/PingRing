@@ -1,6 +1,7 @@
 package com.combustiblelemonlabs.pingring.ui.screens
 
 import android.Manifest
+import android.content.pm.PackageManager
 import androidx.annotation.OptIn as AndroidXOptIn
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ExperimentalGetImage
@@ -46,28 +47,34 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.combustiblelemonlabs.pingring.R
-import com.google.accompanist.permissions.ExperimentalPermissionsApi
-import com.google.accompanist.permissions.isGranted
-import com.google.accompanist.permissions.rememberPermissionState
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
 import java.util.concurrent.Executors
 
-@OptIn(ExperimentalPermissionsApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun QrScannerScreen(
     onCancel: () -> Unit,
     onJoinEvent: (PingRingInvite) -> Unit
 ) {
     val context = LocalContext.current
-    val permissionState = rememberPermissionState(Manifest.permission.CAMERA)
+    val cameraPermissionGranted by remember { mutableStateOf(
+        context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+    ) }
+    val cameraLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+    }
+
     var scanMessage by remember { mutableStateOf(context.getString(R.string.align_pingring_qr)) }
     var scanSessionId by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(Unit) {
-        if (!permissionState.status.isGranted) {
-            permissionState.launchPermissionRequest()
+        if (!cameraPermissionGranted) {
+            cameraLauncher.launch(Manifest.permission.CAMERA)
         }
     }
 
@@ -92,7 +99,7 @@ internal fun QrScannerScreen(
             Text(scanMessage, style = MaterialTheme.typography.bodyMedium)
             Spacer(modifier = Modifier.height(16.dp))
 
-            if (permissionState.status.isGranted) {
+            if (cameraPermissionGranted) {
                 QrCameraPreview(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -117,7 +124,7 @@ internal fun QrScannerScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
-                    onRetry = { permissionState.launchPermissionRequest() }
+                    onRetry = { cameraLauncher.launch(Manifest.permission.CAMERA) }
                 )
             }
 
@@ -129,7 +136,7 @@ internal fun QrScannerScreen(
                 ) {
                     Text(stringResource(R.string.cancel))
                 }
-                if (permissionState.status.isGranted) {
+                if (cameraPermissionGranted) {
                     Button(
                         onClick = {
                             scanSessionId++
@@ -141,7 +148,7 @@ internal fun QrScannerScreen(
                     }
                 } else {
                     Button(
-                        onClick = { permissionState.launchPermissionRequest() },
+                        onClick = { cameraLauncher.launch(Manifest.permission.CAMERA) },
                         modifier = Modifier.weight(1f)
                     ) {
                         Text(stringResource(R.string.grant_camera))
