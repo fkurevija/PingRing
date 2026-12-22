@@ -151,47 +151,6 @@ async def test_range_reports_reach_the_addressed_peer():
         await relay_test.stop_relay(relay_task)
 
 
-async def test_every_member_is_driven_by_default_quiet_start():
-    _, relay_task, port = await relay_test.start_relay(relay_test.NEXT_PORT)
-    host = member = None
-    script = task = None
-    try:
-        host = await relay_test.Peer.join(port, "E", "host", role="host")
-        # The script comes up first and has nobody to drive yet.
-        script, task = await start_script("E", port)
-        await host.expect("peer-joined")  # the script
-        await host.expect_silence(timeout=0.5)  # nothing is streamed while alone
-
-        member = await relay_test.Peer.join(port, "E", "M1", role="member")
-        await host.expect("peer-joined")
-        await member.expect("peer-joined")
-        _, report = await read_range_report(member)
-        assert report["peerId"] == "M1", report
-        assert "name" not in report, report
-        print("[test] with no --peer, every member that joins starts being driven")
-    finally:
-        if script is not None:
-            await stop_script(script, task)
-        for peer in (host, member):
-            if peer is not None:
-                await peer.close()
-        await relay_test.stop_relay(relay_task)
-
-
-async def test_script_exits_with_code_1_when_the_relay_is_gone():
-    # A port nothing is listening on: the script must explain itself rather
-    # than crash with a traceback.
-    _, relay_task, port = await relay_test.start_relay(relay_test.NEXT_PORT)
-    await relay_test.stop_relay(relay_task)
-    try:
-        await start_script("E", port)
-    except SystemExit as exit_error:
-        assert exit_error.code == 1, exit_error.code
-        print("[test] no relay running -> a clear message instead of a traceback")
-    else:
-        raise AssertionError("expected SystemExit when the relay is not listening")
-
-
 async def test_every_member_is_driven_by_default():
     _, relay_task, port = await relay_test.start_relay(relay_test.NEXT_PORT)
     host = member = None
@@ -406,8 +365,6 @@ async def main():
     test_no_scripted_distance_can_leave_the_apps_range()
     test_a_distance_past_the_noise_floor_still_yields_a_real_reading()
     await test_range_reports_reach_the_addressed_peer()
-    await test_every_member_is_driven_by_default_quiet_start()
-    await test_script_exits_with_code_1_when_the_relay_is_gone()
     await test_every_member_is_driven_by_default()
     await test_script_gives_up_when_the_relay_is_gone()
     print("[test] ALL CHECKS PASSED")
