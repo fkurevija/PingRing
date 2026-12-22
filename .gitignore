@@ -81,3 +81,6 @@ __pycache__/
 /.continue/prompts/test.md
 /.clinerules/testing.md
 /AGENT_INSTRUCTION_SET.md
+
+# Local virtualenv: machine-specific paths, never commit
+.venv/
