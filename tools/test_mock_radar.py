@@ -34,6 +34,13 @@ mock_radar = load("mock_radar")
 # reading an "approach" script has to be able to produce.
 CLOSE_RANGE_METERS = 2.0
 
+# The addressed-peer test reports the script's first reading, which for the
+# default "approach" pattern sits at --start. The UWB model adds ~0.05 m of
+# symmetric range noise, so starting exactly at the 10.0 m assertion bound
+# overshoots it about half the time; start inside the bound and keep a margin
+# wider than the noise.
+SCRIPT_START_METERS = 9.5
+
 
 def test_trajectories_stay_in_range():
     start, end, distance, azimuth, elevation = 10.0, 0.4, 3.0, 30.0, -5.0
@@ -130,7 +137,10 @@ async def test_range_reports_reach_the_addressed_peer():
         await host.expect("peer-joined")
         await member.expect("peer-joined")
 
-        script, task = await start_script("E", port, ["--peer", "M1", "--name", "Alice"])
+        script, task = await start_script(
+            "E", port,
+            ["--peer", "M1", "--name", "Alice", "--start", str(SCRIPT_START_METERS)],
+        )
         await member.expect("peer-joined")  # the script itself
         await host.expect("peer-joined")
 
