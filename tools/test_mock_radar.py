@@ -151,7 +151,7 @@ async def test_range_reports_reach_the_addressed_peer():
         await relay_test.stop_relay(relay_task)
 
 
-async def test_every_member_is_driven_by_default():
+async def test_every_member_is_driven_by_default_quiet_start():
     _, relay_task, port = await relay_test.start_relay(relay_test.NEXT_PORT)
     host = member = None
     script = task = None
@@ -178,7 +178,7 @@ async def test_every_member_is_driven_by_default():
         await relay_test.stop_relay(relay_task)
 
 
-async def test_script_gives_up_when_the_relay_is_gone():
+async def test_script_exits_with_code_1_when_the_relay_is_gone():
     # A port nothing is listening on: the script must explain itself rather
     # than crash with a traceback.
     _, relay_task, port = await relay_test.start_relay(relay_test.NEXT_PORT)
@@ -406,6 +406,8 @@ async def main():
     test_no_scripted_distance_can_leave_the_apps_range()
     test_a_distance_past_the_noise_floor_still_yields_a_real_reading()
     await test_range_reports_reach_the_addressed_peer()
+    await test_every_member_is_driven_by_default_quiet_start()
+    await test_script_exits_with_code_1_when_the_relay_is_gone()
     await test_every_member_is_driven_by_default()
     await test_script_gives_up_when_the_relay_is_gone()
     print("[test] ALL CHECKS PASSED")
