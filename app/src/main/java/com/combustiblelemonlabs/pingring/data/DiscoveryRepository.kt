@@ -508,6 +508,17 @@ class DiscoveryRepository(
         }
 
         // 2b. Start Chat Message Processing Queue Flow Listener Loop
+        //
+        // A guest that joined with the six-character code carries no invite
+        // secret, so the host pushes one over the authenticated control
+        // channel and the guest adopts it here. Rewriting the local event is
+        // by design: without it the guest's copy of the event stays incomplete.
+        // It is narrow by construction - the transport only ever delivers this
+        // payload from the authenticated host (receiveInviteSecret requires
+        // endpointId == authenticatedHostEndpoint), a payload that does not
+        // decode is dropped, and a guest that already holds a secret (QR
+        // join) ignores a differing one, so a host cannot retarget an adopted
+        // event.
         repositoryScope?.launch {
             nearbyConnectionsManager.receivedInviteSecret.collect { payload ->
                 val current = sessionManager.sessionState.value.currentEvent ?: return@collect

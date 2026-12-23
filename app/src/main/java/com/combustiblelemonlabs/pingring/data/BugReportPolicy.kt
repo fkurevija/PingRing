@@ -23,7 +23,7 @@ package com.combustiblelemonlabs.pingring.data
 object BugReportPolicy {
 
     /** Where reports go. The public tracker, never an in-app destination. */
-    const val NEW_ISSUE_URL = "https://github.com/combustiblelemonlabs/PingRing/issues/new"
+    const val NEW_ISSUE_URL = "https://github.com/fkurevija/PingRing/issues/new"
 
     /**
      * Longest URL built before the body is dropped.
