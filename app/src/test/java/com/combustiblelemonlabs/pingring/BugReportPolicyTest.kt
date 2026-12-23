@@ -138,7 +138,7 @@ class BugReportPolicyTest {
     fun `the url points at the public tracker and nowhere else`() {
         // PingRing has no backend. This is the assertion that keeps it that way.
         assertEquals(
-            "https://github.com/combustiblelemonlabs/PingRing/issues/new",
+            "https://github.com/fkurevija/PingRing/issues/new",
             BugReportPolicy.NEW_ISSUE_URL,
         )
         assertTrue(BugReportPolicy.issueUrl("t", "b").startsWith("https://"))

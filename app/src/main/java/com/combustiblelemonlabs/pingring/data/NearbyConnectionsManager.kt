@@ -366,6 +366,20 @@ class NearbyConnectionsManager(private val context: Context) : NearbyTransport {
     /** Guards all mutable connection state so Nearby's asynchronous callbacks cannot corrupt it. */
     private val connectionStateLock = ReentrantLock()
 
+    /**
+     * Runs [block] while holding [connectionStateLock], so Nearby's asynchronous
+     * callbacks cannot read or rewrite connection state mid-mutation. Reentrant:
+     * safe to call from any method that already holds the lock.
+     */
+    private inline fun <T> connectionStateSynchronized(block: () -> T): T {
+        connectionStateLock.lock()
+        try {
+            return block()
+        } finally {
+            connectionStateLock.unlock()
+        }
+    }
+
     /** Tracks how many times this device has attempted to reconnect to a given peer. */
     private val reconnectAttempts = mutableMapOf<String, Int>()
 
@@ -442,23 +456,25 @@ class NearbyConnectionsManager(private val context: Context) : NearbyTransport {
     }
 
     private fun acceptJoinControlChannel(request: ConnectionAuthenticationRequest) {
-        val endpointId = request.endpointId
-        endpointToPeerId[endpointId] = request.deviceName
-        if (request.isIncoming) {
-            incomingEndpoints.add(endpointId)
-            val reserved = authorizedEndpoints.size + admissionCoordinator.pendingJoinRequests.value.size
-            if (!acceptsNewMembers || reserved >= MAX_PARTICIPANTS - 1) {
-                admissionCoordinator.removeAuthenticationRequest(endpointId)
-                events.removePendingAuthentication(endpointId)
-                scheduleAuthenticationSweep()
-                connectionsClient.rejectConnection(endpointId)
-                return
+        connectionStateSynchronized {
+            val endpointId = request.endpointId
+            endpointToPeerId[endpointId] = request.deviceName
+            if (request.isIncoming) {
+                incomingEndpoints.add(endpointId)
+                val reserved = authorizedEndpoints.size + admissionCoordinator.pendingJoinRequests.value.size
+                if (!acceptsNewMembers || reserved >= MAX_PARTICIPANTS - 1) {
+                    admissionCoordinator.removeAuthenticationRequest(endpointId)
+                    events.removePendingAuthentication(endpointId)
+                    scheduleAuthenticationSweep()
+                    connectionsClient.rejectConnection(endpointId)
+                    return@connectionStateSynchronized
+                }
+            } else {
+                authenticatedHostEndpoint = endpointId
             }
-        } else {
-            authenticatedHostEndpoint = endpointId
+            // Ordinary payloads remain blocked until QR proof or host approval.
+            acceptWithPayloadCallback(endpointId, "join control channel")
         }
-        // Ordinary payloads remain blocked until QR proof or host approval.
-        acceptWithPayloadCallback(endpointId, "join control channel")
     }
 
     /** Platform callback-thread scheduling for transport lifecycle work. */
@@ -471,18 +487,20 @@ class NearbyConnectionsManager(private val context: Context) : NearbyTransport {
     private fun scheduleAuthenticationSweep() = admissionCoordinator.scheduleAuthenticationSweep()
 
     private fun refuseJoinControlChannel(endpointId: String) {
-        acceptedEndpoints.remove(endpointId)
-        incomingEndpoints.remove(endpointId)
-        pendingInviteProofEndpoints.remove(endpointId)
-        pendingJoinProofs.remove(endpointId)
-        if (endpointId in connectedEndpoints.values) {
-            // Reject only applies to pending requests, not established control channels.
-            connectionsClient.disconnectFromEndpoint(endpointId)
-        } else {
-            if (authenticatedHostEndpoint == endpointId) authenticatedHostEndpoint = null
-            endpointToPeerId.remove(endpointId)
-            requestedEndpoints.remove(endpointId)
-            connectionsClient.rejectConnection(endpointId)
+        connectionStateSynchronized {
+            acceptedEndpoints.remove(endpointId)
+            incomingEndpoints.remove(endpointId)
+            pendingInviteProofEndpoints.remove(endpointId)
+            pendingJoinProofs.remove(endpointId)
+            if (endpointId in connectedEndpoints.values) {
+                // Reject only applies to pending requests, not established control channels.
+                connectionsClient.disconnectFromEndpoint(endpointId)
+            } else {
+                if (authenticatedHostEndpoint == endpointId) authenticatedHostEndpoint = null
+                endpointToPeerId.remove(endpointId)
+                requestedEndpoints.remove(endpointId)
+                connectionsClient.rejectConnection(endpointId)
+            }
         }
     }
 
@@ -552,9 +570,11 @@ class NearbyConnectionsManager(private val context: Context) : NearbyTransport {
     }
 
     private fun startMeshDiscovery(eventId: String, localPeerId: String, isHost: Boolean) {
-        this.localPeerId = localPeerId
-        this.localEventId = eventId
-        this.isLocalHost = isHost
+        connectionStateSynchronized {
+            this.localPeerId = localPeerId
+            this.localEventId = eventId
+            this.isLocalHost = isHost
+        }
         val serviceId = getServiceId(eventId)
         val strategy = Strategy.P2P_CLUSTER
         Log.i(TAG, "Starting P2P_CLUSTER mesh for $serviceId as $localPeerId (host=$isHost)")
@@ -602,14 +622,16 @@ class NearbyConnectionsManager(private val context: Context) : NearbyTransport {
         val identity = meshIdentityKeyProvider?.invoke(peerId) ?: return false
         if (liveKeyControl.isFresh(peerId, identity.publicKey, SystemClock.elapsedRealtime())) return true
         handler.post {
-            val currentIdentity = meshIdentityKeyProvider?.invoke(peerId) ?: return@post
-            if (liveKeyControl.isFresh(peerId, currentIdentity.publicKey, SystemClock.elapsedRealtime())) return@post
-            val endpointId = connectedEndpoints[peerId]
-            if (endpointId != null && endpointId in authorizedEndpoints) {
-                meshHandshakeEndpoints.add(endpointId)
-                beginMeshAuthentication(endpointId, peerId)
-            } else {
-                connectToPeer(peerId)
+            connectionStateSynchronized {
+                val currentIdentity = meshIdentityKeyProvider?.invoke(peerId) ?: return@connectionStateSynchronized
+                if (liveKeyControl.isFresh(peerId, currentIdentity.publicKey, SystemClock.elapsedRealtime())) return@connectionStateSynchronized
+                val endpointId = connectedEndpoints[peerId]
+                if (endpointId != null && endpointId in authorizedEndpoints) {
+                    meshHandshakeEndpoints.add(endpointId)
+                    beginMeshAuthentication(endpointId, peerId)
+                } else {
+                    connectToPeer(peerId)
+                }
             }
         }
         return false
@@ -909,211 +931,221 @@ class NearbyConnectionsManager(private val context: Context) : NearbyTransport {
     }
 
     private fun authorizeEndpoint(endpointId: String) {
-        if (endpointId !in connectedEndpoints.values) return
-        if (isLocalHost && (!acceptsNewMembers || authorizedEndpoints.size >= MAX_PARTICIPANTS - 1)) {
-            connectionsClient.rejectConnection(endpointId)
-            return
+        connectionStateSynchronized {
+            if (endpointId !in connectedEndpoints.values) return@connectionStateSynchronized
+            if (isLocalHost && (!acceptsNewMembers || authorizedEndpoints.size >= MAX_PARTICIPANTS - 1)) {
+                connectionsClient.rejectConnection(endpointId)
+                return@connectionStateSynchronized
+            }
+            if (!authorizedEndpoints.add(endpointId)) return@connectionStateSynchronized
+            val peerId = endpointToPeerId[endpointId]?.ifBlank { null } ?: endpointId
+            pendingJoinProofs.remove(endpointId)?.guestName?.let { events.onPeerName(peerId, it) }
+            events.onPeerConnected(peerId)
         }
-        if (!authorizedEndpoints.add(endpointId)) return
-        val peerId = endpointToPeerId[endpointId]?.ifBlank { null } ?: endpointId
-        pendingJoinProofs.remove(endpointId)?.guestName?.let { events.onPeerName(peerId, it) }
-        events.onPeerConnected(peerId)
     }
 
     private val connectionLifecycleCallback = object : ConnectionLifecycleCallback() {
         override fun onConnectionInitiated(endpointId: String, info: ConnectionInfo) {
-            val remoteIdentity = NearbyDiscoveryIdentity.decode(info.endpointName)
-            if (remoteIdentity == null) {
-                Log.w(TAG, "Rejecting Nearby endpoint with an invalid discovery identity")
-                connectionsClient.rejectConnection(endpointId)
-                return
-            }
-            val remotePeerId = remoteIdentity.peerId
-            if (remotePeerId != localPeerId && hasOtherEndpointForPeer(remotePeerId, endpointId)) {
-                Log.w(TAG, "Rejecting duplicate connection endpoint for peer $remotePeerId")
-                connectionsClient.rejectConnection(endpointId)
-                return
-            }
-            if (remotePeerId != localPeerId && meshIdentityKeyProvider?.invoke(remotePeerId) != null) {
-                endpointToPeerId[endpointId] = remotePeerId
-                meshHandshakeEndpoints.add(endpointId)
-                acceptWithPayloadCallback(endpointId, "registered mesh member")
-                return
-            }
-            if (!isLocalHost && remotePeerId != (hostPeerIdProvider?.invoke() ?: discoveredHostPeerId)) {
-                connectionsClient.rejectConnection(endpointId)
-                return
-            }
-            val isIncoming = info.isIncomingConnection
-            val now = System.currentTimeMillis()
-            if (!admissionCoordinator.mayPromptForAuthentication(endpointId, now)) {
-                connectionsClient.rejectConnection(endpointId)
-                return
-            }
-            Log.i(
-                TAG,
-                "Connection initiated for $endpointId " +
-                    "(${if (isIncoming) "requested by peer" else "answering our own request"})"
-            )
-            val request = ConnectionAuthenticationRequest(
-                endpointId = endpointId,
-                deviceName = remotePeerId,
-                authenticationDigits = info.authenticationDigits,
-                isIncoming = isIncoming,
-            )
-            admissionCoordinator.recordAuthenticationPrompt(request, now)
-            if (requireDigitComparison) {
-                events.setPendingAuthentications(events.pendingAuthentications.value + request)
-            }
-            scheduleAuthenticationSweep()
-            if (requireDigitComparison) {
-                Log.i(TAG, "Waiting for Nearby digit comparison for endpoint $endpointId")
-            } else {
-                acceptJoinControlChannel(request)
+            connectionStateSynchronized {
+                val remoteIdentity = NearbyDiscoveryIdentity.decode(info.endpointName)
+                if (remoteIdentity == null) {
+                    Log.w(TAG, "Rejecting Nearby endpoint with an invalid discovery identity")
+                    connectionsClient.rejectConnection(endpointId)
+                    return@connectionStateSynchronized
+                }
+                val remotePeerId = remoteIdentity.peerId
+                if (remotePeerId != localPeerId && hasOtherEndpointForPeer(remotePeerId, endpointId)) {
+                    Log.w(TAG, "Rejecting duplicate connection endpoint for peer $remotePeerId")
+                    connectionsClient.rejectConnection(endpointId)
+                    return@connectionStateSynchronized
+                }
+                if (remotePeerId != localPeerId && meshIdentityKeyProvider?.invoke(remotePeerId) != null) {
+                    endpointToPeerId[endpointId] = remotePeerId
+                    meshHandshakeEndpoints.add(endpointId)
+                    acceptWithPayloadCallback(endpointId, "registered mesh member")
+                    return@connectionStateSynchronized
+                }
+                if (!isLocalHost && remotePeerId != (hostPeerIdProvider?.invoke() ?: discoveredHostPeerId)) {
+                    connectionsClient.rejectConnection(endpointId)
+                    return@connectionStateSynchronized
+                }
+                val isIncoming = info.isIncomingConnection
+                val now = System.currentTimeMillis()
+                if (!admissionCoordinator.mayPromptForAuthentication(endpointId, now)) {
+                    connectionsClient.rejectConnection(endpointId)
+                    return@connectionStateSynchronized
+                }
+                Log.i(
+                    TAG,
+                    "Connection initiated for $endpointId " +
+                        "(${if (isIncoming) "requested by peer" else "answering our own request"})"
+                )
+                val request = ConnectionAuthenticationRequest(
+                    endpointId = endpointId,
+                    deviceName = remotePeerId,
+                    authenticationDigits = info.authenticationDigits,
+                    isIncoming = isIncoming,
+                )
+                admissionCoordinator.recordAuthenticationPrompt(request, now)
+                if (requireDigitComparison) {
+                    events.setPendingAuthentications(events.pendingAuthentications.value + request)
+                }
+                scheduleAuthenticationSweep()
+                if (requireDigitComparison) {
+                    Log.i(TAG, "Waiting for Nearby digit comparison for endpoint $endpointId")
+                } else {
+                    acceptJoinControlChannel(request)
+                }
             }
         }
 
         override fun onConnectionResult(endpointId: String, result: ConnectionResolution) {
-            if (result.status.isSuccess) {
-                // Held back pending approval. Accepting now would hand the guest
-                // its payload channel before the host has said yes, and the
-                // onDisconnected below is what tears the request down if the
-                // host says no.
-                if (admissionCoordinator.containsPendingJoinRequest(endpointId)) {
-                    Log.i(TAG, "Connection to $endpointId established; still awaiting host approval")
-                    return
-                }
-                // Both sides have to accept for payloads to flow, and on the
-                // side that requested the connection this is the only place
-                // left to do it. Idempotent, so a host that already accepted in
-                // onConnectionInitiated is unaffected.
-                acceptWithPayloadCallback(endpointId, "connection established")
-                val peerId = endpointToPeerId[endpointId]?.ifBlank { null } ?: endpointId
-                if (isLocalHost && endpointId in incomingEndpoints &&
-                    hasOtherEndpointForPeer(peerId, endpointId)
-                ) {
-                    Log.w(TAG, "Rejecting duplicate connection result for peer $peerId")
+            connectionStateSynchronized {
+                if (result.status.isSuccess) {
+                    // Held back pending approval. Accepting now would hand the guest
+                    // its payload channel before the host has said yes, and the
+                    // onDisconnected below is what tears the request down if the
+                    // host says no.
+                    if (admissionCoordinator.containsPendingJoinRequest(endpointId)) {
+                        Log.i(TAG, "Connection to $endpointId established; still awaiting host approval")
+                        return@connectionStateSynchronized
+                    }
+                    // Both sides have to accept for payloads to flow, and on the
+                    // side that requested the connection this is the only place
+                    // left to do it. Idempotent, so a host that already accepted in
+                    // onConnectionInitiated is unaffected.
+                    acceptWithPayloadCallback(endpointId, "connection established")
+                    val peerId = endpointToPeerId[endpointId]?.ifBlank { null } ?: endpointId
+                    if (isLocalHost && endpointId in incomingEndpoints &&
+                        hasOtherEndpointForPeer(peerId, endpointId)
+                    ) {
+                        Log.w(TAG, "Rejecting duplicate connection result for peer $peerId")
+                        admissionCoordinator.removeAuthenticationRequest(endpointId)
+                        events.removePendingAuthentication(endpointId)
+                        incomingEndpoints.remove(endpointId)
+                        pendingJoinProofs.remove(endpointId)
+                        pendingInviteProofEndpoints.remove(endpointId)
+                        acceptedEndpoints.remove(endpointId)
+                        endpointToPeerId.remove(endpointId)
+                        connectionsClient.disconnectFromEndpoint(endpointId)
+                        return@connectionStateSynchronized
+                    }
+                    connectedEndpoints[peerId] = endpointId
+                    connectedEndpoints[endpointId] = endpointId
+                    if (endpointId in meshHandshakeEndpoints) {
+                        beginMeshAuthentication(endpointId, peerId)
+                        Log.i(TAG, "Connected to admitted mesh peer $peerId; verifying registered-key proof")
+                        return@connectionStateSynchronized
+                    }
+                    if (isLocalHost && endpointId in incomingEndpoints) {
+                        val pendingProof = pendingJoinProofs.remove(endpointId)
+                        if (pendingProof != null) {
+                            receiveJoinProof(pendingProof, endpointId)
+                        } else {
+                            pendingInviteProofEndpoints.add(endpointId)
+                        }
+                    } else if (!isLocalHost) {
+                        val eventCode = localEventId ?: return@connectionStateSynchronized
+                        sendPayloadToEndpoint(
+                            endpointId,
+                            JoinProofPayloadDto(eventCode, inviteSecretProvider?.invoke(), userNameProvider?.invoke()),
+                        )
+                    } else {
+                        authorizeEndpoint(endpointId)
+                    }
+                    Log.i(TAG, "Connection SUCCESS to $endpointId (Peer ID: $peerId). Active connected endpoints: $connectedEndpoints")
+                } else {
+                    liveKeyControl.invalidate(endpointId, endpointToPeerId[endpointId])
+                    endpointToPeerId.remove(endpointId)
+                    meshHandshakeEndpoints.remove(endpointId)
+                    pendingMeshChallenges.remove(endpointId)
+                    meshAuthenticationTimeouts.remove(endpointId)?.let(handler::removeCallbacks)
                     admissionCoordinator.removeAuthenticationRequest(endpointId)
                     events.removePendingAuthentication(endpointId)
+                    scheduleAuthenticationSweep()
                     incomingEndpoints.remove(endpointId)
-                    pendingJoinProofs.remove(endpointId)
                     pendingInviteProofEndpoints.remove(endpointId)
-                    acceptedEndpoints.remove(endpointId)
-                    endpointToPeerId.remove(endpointId)
-                    connectionsClient.disconnectFromEndpoint(endpointId)
-                    return
+                    pendingJoinProofs.remove(endpointId)
+                    authenticatedHostEndpoint = authenticatedHostEndpoint?.takeUnless { it == endpointId }
+                    // A failed attempt is not "already requested": let the next
+                    // advertisement try again.
+                    requestedEndpoints.remove(endpointId)
+                    Log.w(TAG, "Connection FAILED to $endpointId: status code ${result.status.statusCode}")
                 }
-                connectedEndpoints[peerId] = endpointId
-                connectedEndpoints[endpointId] = endpointId
-                if (endpointId in meshHandshakeEndpoints) {
-                    beginMeshAuthentication(endpointId, peerId)
-                    Log.i(TAG, "Connected to admitted mesh peer $peerId; verifying registered-key proof")
-                    return
-                }
-                if (isLocalHost && endpointId in incomingEndpoints) {
-                    val pendingProof = pendingJoinProofs.remove(endpointId)
-                    if (pendingProof != null) {
-                        receiveJoinProof(pendingProof, endpointId)
-                    } else {
-                        pendingInviteProofEndpoints.add(endpointId)
-                    }
-                } else if (!isLocalHost) {
-                    val eventCode = localEventId ?: return
-                    sendPayloadToEndpoint(
-                        endpointId,
-                        JoinProofPayloadDto(eventCode, inviteSecretProvider?.invoke(), userNameProvider?.invoke()),
-                    )
-                } else {
-                    authorizeEndpoint(endpointId)
-                }
-                Log.i(TAG, "Connection SUCCESS to $endpointId (Peer ID: $peerId). Active connected endpoints: $connectedEndpoints")
-            } else {
-                liveKeyControl.invalidate(endpointId, endpointToPeerId[endpointId])
-                endpointToPeerId.remove(endpointId)
-                meshHandshakeEndpoints.remove(endpointId)
-                pendingMeshChallenges.remove(endpointId)
-                meshAuthenticationTimeouts.remove(endpointId)?.let(handler::removeCallbacks)
-                admissionCoordinator.removeAuthenticationRequest(endpointId)
-                events.removePendingAuthentication(endpointId)
-                scheduleAuthenticationSweep()
-                incomingEndpoints.remove(endpointId)
-                pendingInviteProofEndpoints.remove(endpointId)
-                pendingJoinProofs.remove(endpointId)
-                authenticatedHostEndpoint = authenticatedHostEndpoint?.takeUnless { it == endpointId }
-                // A failed attempt is not "already requested": let the next
-                // advertisement try again.
-                requestedEndpoints.remove(endpointId)
-                Log.w(TAG, "Connection FAILED to $endpointId: status code ${result.status.statusCode}")
             }
         }
 
         override fun onDisconnected(endpointId: String) {
-            // A request that ends without an answer is a guest that gave up or
-            // walked out of range, not a decision, so it leaves the host's list
-            // silently rather than being reported as denied.
-            admissionCoordinator.takePendingJoinRequest(endpointId)
-            admissionCoordinator.removeAuthenticationRequest(endpointId)
-            events.removePendingAuthentication(endpointId)
-            scheduleAuthenticationSweep()
-            // The guest is gone, so whatever was left of its request goes with
-            // it; the sweep has nothing left to refuse and must not wake for it.
-            scheduleJoinRequestSweep()
-            val peerId = endpointToPeerId.remove(endpointId)
-            liveKeyControl.invalidate(endpointId, peerId)
-            if (peerId != null) {
-                if (connectedEndpoints[peerId] == endpointId) {
-                    connectedEndpoints.remove(peerId)
+            connectionStateSynchronized {
+                // A request that ends without an answer is a guest that gave up or
+                // walked out of range, not a decision, so it leaves the host's list
+                // silently rather than being reported as denied.
+                admissionCoordinator.takePendingJoinRequest(endpointId)
+                admissionCoordinator.removeAuthenticationRequest(endpointId)
+                events.removePendingAuthentication(endpointId)
+                scheduleAuthenticationSweep()
+                // The guest is gone, so whatever was left of its request goes with
+                // it; the sweep has nothing left to refuse and must not wake for it.
+                scheduleJoinRequestSweep()
+                val peerId = endpointToPeerId.remove(endpointId)
+                liveKeyControl.invalidate(endpointId, peerId)
+                if (peerId != null) {
+                    if (connectedEndpoints[peerId] == endpointId) {
+                        connectedEndpoints.remove(peerId)
+                    }
                 }
-            }
-            connectedEndpoints.remove(endpointId)
-            authorizedEndpoints.remove(endpointId)
-            incomingEndpoints.remove(endpointId)
-            pendingInviteProofEndpoints.remove(endpointId)
-            pendingJoinProofs.remove(endpointId)
-            authenticatedHostEndpoint = authenticatedHostEndpoint?.takeUnless { it == endpointId }
-            // The payload callback died with the connection, and a reconnect
-            // has to be accepted again to get a working one.
-            acceptedEndpoints.remove(endpointId)
-            requestedEndpoints.remove(endpointId)
-            meshHandshakeEndpoints.remove(endpointId)
-            pendingMeshChallenges.remove(endpointId)
-            meshAuthenticationTimeouts.remove(endpointId)?.let(handler::removeCallbacks)
-            Log.i(TAG, "Disconnected from endpoint $endpointId (Peer: $peerId)")
-            // Let the radar drop this peer immediately rather than waiting for
-            // the staleness timeout to notice it went quiet.
-            if (!peerId.isNullOrBlank()) {
-                events.onPeerDisconnected(peerId)
-                // Exponential-backoff reconnect for dropped peers.
-                onPeerDisconnected(peerId)
+                connectedEndpoints.remove(endpointId)
+                authorizedEndpoints.remove(endpointId)
+                incomingEndpoints.remove(endpointId)
+                pendingInviteProofEndpoints.remove(endpointId)
+                pendingJoinProofs.remove(endpointId)
+                authenticatedHostEndpoint = authenticatedHostEndpoint?.takeUnless { it == endpointId }
+                // The payload callback died with the connection, and a reconnect
+                // has to be accepted again to get a working one.
+                acceptedEndpoints.remove(endpointId)
+                requestedEndpoints.remove(endpointId)
+                meshHandshakeEndpoints.remove(endpointId)
+                pendingMeshChallenges.remove(endpointId)
+                meshAuthenticationTimeouts.remove(endpointId)?.let(handler::removeCallbacks)
+                Log.i(TAG, "Disconnected from endpoint $endpointId (Peer: $peerId)")
+                // Let the radar drop this peer immediately rather than waiting for
+                // the staleness timeout to notice it went quiet.
+                if (!peerId.isNullOrBlank()) {
+                    events.onPeerDisconnected(peerId)
+                    // Exponential-backoff reconnect for dropped peers.
+                    onPeerDisconnected(peerId)
+                }
             }
         }
     }
 
     private val endpointDiscoveryCallback = object : EndpointDiscoveryCallback() {
         override fun onEndpointFound(endpointId: String, info: DiscoveredEndpointInfo) {
-            Log.i(TAG, "Endpoint found: $endpointId")
-            // Remember the advertised peer id straight away. This is the only
-            // place a requester can learn it, and without it the endpoint has
-            // to be keyed by its opaque Nearby id, which then no longer matches
-            // the peer ids used everywhere else (the host peer id learned from
-            // the BLE advertisement, say) - so anything addressed to that peer
-            // by id, such as the chat history replayed on join, is dropped.
-            val identity = NearbyDiscoveryIdentity.decode(info.endpointName)
-            if (identity == null) {
-                Log.w(TAG, "Ignoring Nearby endpoint with an invalid discovery identity")
-                return
+            connectionStateSynchronized {
+                Log.i(TAG, "Endpoint found: $endpointId")
+                // Remember the advertised peer id straight away. This is the only
+                // place a requester can learn it, and without it the endpoint has
+                // to be keyed by its opaque Nearby id, which then no longer matches
+                // the peer ids used everywhere else (the host peer id learned from
+                // the BLE advertisement, say) - so anything addressed to that peer
+                // by id, such as the chat history replayed on join, is dropped.
+                val identity = NearbyDiscoveryIdentity.decode(info.endpointName)
+                if (identity == null) {
+                    Log.w(TAG, "Ignoring Nearby endpoint with an invalid discovery identity")
+                    return@connectionStateSynchronized
+                }
+                val peerId = identity.peerId
+                discoveredHostPeerId = NearbyDiscoveryIdentity.hostCandidate(
+                    knownHostPeerId = hostPeerIdProvider?.invoke(),
+                    discoveredHostPeerId = discoveredHostPeerId,
+                    identity = identity,
+                    localPeerId = localPeerId,
+                    isLocalHost = isLocalHost,
+                )
+                endpointToPeerId.putIfAbsent(endpointId, peerId)
+                discoveredEndpointsByPeerId[peerId] = endpointId
+                connectToPeer(peerId)
             }
-            val peerId = identity.peerId
-            discoveredHostPeerId = NearbyDiscoveryIdentity.hostCandidate(
-                knownHostPeerId = hostPeerIdProvider?.invoke(),
-                discoveredHostPeerId = discoveredHostPeerId,
-                identity = identity,
-                localPeerId = localPeerId,
-                isLocalHost = isLocalHost,
-            )
-            endpointToPeerId.putIfAbsent(endpointId, peerId)
-            discoveredEndpointsByPeerId[peerId] = endpointId
-            connectToPeer(peerId)
         }
 
         override fun onEndpointLost(endpointId: String) {
@@ -1127,66 +1159,68 @@ class NearbyConnectionsManager(private val context: Context) : NearbyTransport {
     }
 
     private fun receiveJoinProof(proof: JoinProofPayloadDto, endpointId: String): Boolean {
-        if (!isLocalHost || proof.eventCode != localEventId) return false
-        if (endpointId !in acceptedEndpoints || endpointId !in incomingEndpoints) return false
-        if (endpointId in authorizedEndpoints) return true
-        val peerId = endpointToPeerId[endpointId] ?: return false
-        val activeEndpoint = connectedEndpoints[peerId]
-        if (activeEndpoint != null && activeEndpoint != endpointId) {
-            Log.w(TAG, "Rejecting duplicate join proof from already-connected peer $peerId")
-            refuseJoinControlChannel(endpointId)
-            return true
-        }
-        val otherPendingEndpoint = admissionCoordinator.pendingJoinRequests.value.firstOrNull { request ->
-            request.endpointId != endpointId && endpointToPeerId[request.endpointId] == peerId
-        }?.endpointId
-        if (otherPendingEndpoint != null) {
-            Log.w(TAG, "Rejecting duplicate join proof from peer $peerId with another request pending")
-            refuseJoinControlChannel(endpointId)
-            return true
-        }
-        val guestName = proof.guestName?.takeIf { it.isNotBlank() }
-            ?: pendingJoinProofs[endpointId]?.guestName?.takeIf { it.isNotBlank() }
-        pendingJoinProofs[endpointId] = proof.copy(guestName = guestName)
-        if (endpointId !in connectedEndpoints.values) {
-            return true
-        }
-        val expectedSecret = inviteSecretProvider?.invoke() ?: return false
-        admissionCoordinator.removeAuthenticationRequest(endpointId)
-        events.removePendingAuthentication(endpointId)
-        scheduleAuthenticationSweep()
-        val hasValidInvite = proof.inviteSecret == expectedSecret &&
-            InviteSecret.decode(proof.inviteSecret.orEmpty()) != null
-        when (
-            decideJoinRequest(
-                isIncoming = true,
-                requiresApproval = joinRequiresHostApproval(hasValidInvite),
-                acceptsNewMembers = acceptsNewMembers,
-                connectedPeerCount = authorizedEndpoints.size + admissionCoordinator.pendingJoinRequests.value.size,
-            )
-        ) {
-            JoinRequestDecision.Refuse -> {
+        return connectionStateSynchronized {
+            if (!isLocalHost || proof.eventCode != localEventId) return@connectionStateSynchronized false
+            if (endpointId !in acceptedEndpoints || endpointId !in incomingEndpoints) return@connectionStateSynchronized false
+            if (endpointId in authorizedEndpoints) return@connectionStateSynchronized true
+            val peerId = endpointToPeerId[endpointId] ?: return@connectionStateSynchronized false
+            val activeEndpoint = connectedEndpoints[peerId]
+            if (activeEndpoint != null && activeEndpoint != endpointId) {
+                Log.w(TAG, "Rejecting duplicate join proof from already-connected peer $peerId")
                 refuseJoinControlChannel(endpointId)
-                return true
+                return@connectionStateSynchronized true
             }
-            JoinRequestDecision.Admit -> {
-                pendingInviteProofEndpoints.remove(endpointId)
-                authorizeEndpoint(endpointId)
-                return true
+            val otherPendingEndpoint = admissionCoordinator.pendingJoinRequests.value.firstOrNull { request ->
+                request.endpointId != endpointId && endpointToPeerId[request.endpointId] == peerId
+            }?.endpointId
+            if (otherPendingEndpoint != null) {
+                Log.w(TAG, "Rejecting duplicate join proof from peer $peerId with another request pending")
+                refuseJoinControlChannel(endpointId)
+                return@connectionStateSynchronized true
             }
-            JoinRequestDecision.AwaitApproval -> Unit
-        }
+            val guestName = proof.guestName?.takeIf { it.isNotBlank() }
+                ?: pendingJoinProofs[endpointId]?.guestName?.takeIf { it.isNotBlank() }
+            pendingJoinProofs[endpointId] = proof.copy(guestName = guestName)
+            if (endpointId !in connectedEndpoints.values) {
+                return@connectionStateSynchronized true
+            }
+            val expectedSecret = inviteSecretProvider?.invoke() ?: return@connectionStateSynchronized false
+            admissionCoordinator.removeAuthenticationRequest(endpointId)
+            events.removePendingAuthentication(endpointId)
+            scheduleAuthenticationSweep()
+            val hasValidInvite = proof.inviteSecret == expectedSecret &&
+                InviteSecret.decode(proof.inviteSecret.orEmpty()) != null
+            when (
+                decideJoinRequest(
+                    isIncoming = true,
+                    requiresApproval = joinRequiresHostApproval(hasValidInvite),
+                    acceptsNewMembers = acceptsNewMembers,
+                    connectedPeerCount = authorizedEndpoints.size + admissionCoordinator.pendingJoinRequests.value.size,
+                )
+            ) {
+                JoinRequestDecision.Refuse -> {
+                    refuseJoinControlChannel(endpointId)
+                    return@connectionStateSynchronized true
+                }
+                JoinRequestDecision.Admit -> {
+                    pendingInviteProofEndpoints.remove(endpointId)
+                    authorizeEndpoint(endpointId)
+                    return@connectionStateSynchronized true
+                }
+                JoinRequestDecision.AwaitApproval -> Unit
+            }
 
-        pendingInviteProofEndpoints.add(endpointId)
-        val previousRequest = admissionCoordinator.pendingJoinRequest(endpointId)
-        val request = PendingJoinRequest(
-            endpointId = endpointId,
-            deviceName = guestName ?: "Guest device",
-            requestedAtMillis = previousRequest?.requestedAtMillis ?: System.currentTimeMillis(),
-        )
-        admissionCoordinator.addPendingJoinRequest(request)
-        scheduleJoinRequestSweep()
-        return true
+            pendingInviteProofEndpoints.add(endpointId)
+            val previousRequest = admissionCoordinator.pendingJoinRequest(endpointId)
+            val request = PendingJoinRequest(
+                endpointId = endpointId,
+                deviceName = guestName ?: "Guest device",
+                requestedAtMillis = previousRequest?.requestedAtMillis ?: System.currentTimeMillis(),
+            )
+            admissionCoordinator.addPendingJoinRequest(request)
+            scheduleJoinRequestSweep()
+            return@connectionStateSynchronized true
+        }
     }
 
     private fun receiveInviteSecret(secret: InviteSecretPayloadDto, endpointId: String): Boolean {
