@@ -3,6 +3,7 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.google.devtools.ksp)
     alias(libs.plugins.jetbrains.kotlin.plugin.serialization)
+    alias(libs.plugins.hilt.android)
     // Line/branch coverage for the JVM unit tests. See the jacoco block below
     // for what is included and excluded, and why.
     jacoco
@@ -147,6 +148,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.serialization.core)
     implementation(libs.logging.interceptor)
+    implementation(libs.hilt.android)
     implementation(libs.material)
     implementation(libs.moshi.kotlin)
     implementation(libs.okhttp)
@@ -168,6 +170,7 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
     "ksp"(libs.moshi.kotlin.codegen)
+    "ksp"(libs.hilt.compiler)
 }
 
 /**

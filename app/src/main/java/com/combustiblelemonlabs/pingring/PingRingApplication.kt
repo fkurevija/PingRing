@@ -1,12 +1,14 @@
 package com.combustiblelemonlabs.pingring
 
 import android.app.Application
+import dagger.hilt.android.HiltAndroidApp
 import com.combustiblelemonlabs.pingring.data.PingRingRuntime
 import com.combustiblelemonlabs.pingring.data.settings.AppearanceSettingsRepository
 import com.combustiblelemonlabs.pingring.data.session.SessionManager
 import com.combustiblelemonlabs.pingring.data.session.SharedPreferencesSessionSnapshotStore
 
 /** The one process-scoped owner for the crash guard, session, settings and discovery repository. */
+@HiltAndroidApp
 class PingRingApplication : Application() {
     lateinit var sessionManager: SessionManager
         private set
