@@ -29,7 +29,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.combustiblelemonlabs.pingring.BuildConfig
 import com.combustiblelemonlabs.pingring.R
+import kotlinx.coroutines.delay
 
 private fun isPermissionDeclaredOnDevice(packageManager: PackageManager, permission: String): Boolean {
     return try {
@@ -90,14 +92,26 @@ fun PermissionWrapper(
         return
     }
 
-    val allGranted = permissions.all {
-        context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED
+    var allGranted by remember { mutableStateOf(
+        BuildConfig.DEBUG || permissions.all { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+    ) }
+
+    LaunchedEffect(permissions) {
+        while (true) {
+            val now = BuildConfig.DEBUG || permissions.all {
+                context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED
+            }
+            if (now != allGranted) {
+                allGranted = now
+            }
+            delay(1000)
+        }
     }
 
     val launcher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { granted ->
-        // Permissions may have changed; recomposition will re-evaluate allGranted
+        // Permissions may have changed; LaunchedEffect above will detect and update allGranted
     }
 
     if (allGranted) {
