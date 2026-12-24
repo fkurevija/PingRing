@@ -90,15 +90,14 @@ fun PermissionWrapper(
         return
     }
 
-    val allGranted = remember(permissions) {
-        permissions.all {
-            context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED
-        }
+    val allGranted = permissions.all {
+        context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED
     }
 
     val launcher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { granted ->
+        // Permissions may have changed; recomposition will re-evaluate allGranted
     }
 
     if (allGranted) {
@@ -114,15 +113,9 @@ fun PermissionRationale(
     launcher: androidx.activity.result.ActivityResultLauncher<Array<String>>,
 ) {
     val context = LocalContext.current
-    var showSettings by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
-        val anyNotGranted = permissions.any { permission ->
-            context.checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED
-        }
-        if (anyNotGranted) {
-            showSettings = true
-        }
+    val anyNotGranted = permissions.any { permission ->
+        context.checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED
     }
 
     Column(
@@ -132,7 +125,7 @@ fun PermissionRationale(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        if (showSettings) {
+        if (anyNotGranted) {
             Text(
                 text = stringResource(R.string.permissions_required),
                 style = MaterialTheme.typography.headlineSmall,
