@@ -7,6 +7,7 @@ plugins {
     alias(libs.plugins.google.devtools.ksp) apply false
     alias(libs.plugins.jetbrains.kotlin.plugin.serialization) apply false
     alias(libs.plugins.kotlin.jvm) apply false
+    alias(libs.plugins.hilt.android) apply false
 }
 
 // Runs adb reverse and the debug-only LAN relay server (tools/lan_debug_relay.py)
