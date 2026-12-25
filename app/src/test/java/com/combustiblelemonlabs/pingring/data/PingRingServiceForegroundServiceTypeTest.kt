@@ -13,10 +13,10 @@ import org.junit.Test
  *
  * The constants below mirror their Android framework equivalents so the test
  * stays self-contained (no Robolectric dependency):
- *   CONNECTED_DEVICE = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE (8)
- *   LOCATION         = ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION (4)
- *   UPSIDE_DOWN_CAKE = Build.VERSION_CODES.UPSIDE_DOWN_CAKE (34)
- *   TIRAMISU         = Build.VERSION_CODES.TIRAMISU (33)
+ *   CONNECTED_DEVICE = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+ *   LOCATION         = ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+ *   UPSIDE_DOWN_CAKE = Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+ *   TIRAMISU         = Build.VERSION_CODES.TIRAMISU
  */
 class PingRingServiceForegroundServiceTypeTest {
 
