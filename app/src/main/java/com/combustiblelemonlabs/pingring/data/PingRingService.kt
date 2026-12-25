@@ -92,6 +92,20 @@ object PingRingRuntime {
     }
 }
 
+internal fun foregroundServiceType(debug: Boolean, sdkInt: Int): Int {
+    return if (debug) {
+        // Emulator AMS rejects hardware-backed foreground service types —
+        // CONNECTED_DEVICE alone needs only the auto-granted
+        // FOREGROUND_SERVICE_CONNECTED_DEVICE permission, so it is the
+        // debug-safe type that lets Host-flow QA run on emulator.
+        ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+    } else if (sdkInt >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+    } else {
+        ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+    }
+}
+
 class PingRingService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -131,23 +145,7 @@ class PingRingService : Service() {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
 
-        val serviceType = if (BuildConfig.DEBUG) {
-            // Emulator AMS rejects hardware-backed foreground service types —
-            // ActiveServices.validateForegroundServiceType() throws
-            // InvalidForegroundServiceTypeException / RemoteException and
-            // crashes the app when the Host card starts PingRingService.
-            // type none (0) is prohibited on targetSDK 33+.
-            // CONNECTED_DEVICE alone needs only the auto-granted
-            // FOREGROUND_SERVICE_CONNECTED_DEVICE permission, so it is the
-            // debug-safe type that lets Host-flow QA run on emulator.
-            // BuildConfig.DEBUG is false in release, so production keeps the
-            // full service type; no production impact.
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
-        } else {
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
-        }
+        val serviceType = foregroundServiceType(BuildConfig.DEBUG, Build.VERSION.SDK_INT)
         startForeground(NOTIFICATION_ID, notification, serviceType)
         PingRingRuntime.startDiscovery()
 
